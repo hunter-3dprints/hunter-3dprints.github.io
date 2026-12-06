@@ -1,0 +1,1612 @@
+"""
+Store Editor - add, edit and publish items for your 3D print store.
+
+Double-click "Open Store Editor.bat" (or this file) to start it.
+Everything is saved to products.json and the images/ folder next to this file.
+"""
+
+import json
+import os
+import queue
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
+import functools
+import http.server
+import tkinter as tk
+from datetime import datetime
+from tkinter import ttk, filedialog, messagebox, simpledialog
+
+try:
+    from PIL import Image, ImageTk, ImageOps  # optional: resizes photos + shows previews
+    HAVE_PIL = True
+except ImportError:
+    HAVE_PIL = False
+
+if getattr(sys, "frozen", False):          # running as Store Editor.exe
+    SITE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:                                       # running as a .pyw script
+    SITE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_FILE = os.path.join(SITE_DIR, "products.json")
+IMAGE_DIR = os.path.join(SITE_DIR, "images")
+MAX_PHOTO_SIZE = 1600  # pixels; bigger photos are shrunk so the site loads fast
+
+NEW_PRODUCT = {
+    "id": "",
+    "name": "New item",
+    "price": 0.0,
+    "category": "",
+    "description": "",
+    "images": [],
+    "options_label": "Color",
+    "options": [],
+    "buy_link": "",
+    "in_stock": True,
+    "featured": False,
+    "hidden": False,
+}
+
+
+def slugify(text):
+    s = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+    return s or "item"
+
+
+def load_data():
+    if not os.path.exists(DATA_FILE):
+        return {"store": {"name": "My 3D Print Shop", "currency_symbol": "$", "links": []}, "products": []}
+    with open(DATA_FILE, encoding="utf-8") as f:
+        data = json.load(f)
+    data.setdefault("store", {})
+    data.setdefault("products", [])
+    for p in data["products"]:
+        for k, v in NEW_PRODUCT.items():
+            p.setdefault(k, list(v) if isinstance(v, list) else v)
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Local preview server
+# ---------------------------------------------------------------------------
+_server_port = None
+
+
+def start_preview_server():
+    global _server_port
+    if _server_port:
+        return _server_port
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+    handler = functools.partial(QuietHandler, directory=SITE_DIR)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    _server_port = port
+    return port
+
+
+# ---------------------------------------------------------------------------
+# Git helpers
+# ---------------------------------------------------------------------------
+def git(*args):
+    """Run a git command in the site folder. Returns (ok, output)."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    try:
+        r = subprocess.run(
+            ["git", *args], cwd=SITE_DIR, capture_output=True, text=True,
+            env=env, creationflags=flags, timeout=300,
+        )
+    except FileNotFoundError:
+        return False, "Git is not installed. Get it from https://git-scm.com/download/win"
+    except subprocess.TimeoutExpired:
+        return False, "Git took too long (over 5 minutes)."
+    return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+
+# ---------------------------------------------------------------------------
+# Firebase (accounts + orders) — talks to Google's REST APIs directly
+# ---------------------------------------------------------------------------
+AUTH_URL = "https://identitytoolkit.googleapis.com/v1"
+TOKEN_URL = "https://securetoken.googleapis.com/v1/token"
+FIRESTORE_URL = "https://firestore.googleapis.com/v1"
+SESSION_FILE = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"),
+                            "StoreEditor", "session.json")
+
+# Database security rules. Customers can only see/create/cancel their own orders;
+# only the owner account (you) can approve, change or delete orders.
+RULES_TEMPLATE = """rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.uid == "OWNER_UID";
+    }
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    match /orders/{orderId} {
+      allow read: if isOwner()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == "pending"
+        && !request.resource.data.keys().hasAny(["amount_due", "pay_link", "seller_message", "tracking"]);
+
+      // Customers may only cancel their own order before it's paid.
+      allow update: if isOwner()
+        || (signedIn()
+            && resource.data.uid == request.auth.uid
+            && resource.data.status in ["pending", "approved"]
+            && request.resource.data.status == "cancelled"
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updated"]));
+
+      allow delete: if isOwner();
+    }
+
+    match /users/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+  }
+}
+"""
+
+ORDER_STATUS = {
+    "pending": "⏳ Needs approval",
+    "approved": "👍 Approved, awaiting payment",
+    "paid": "💰 Paid, to ship",
+    "shipped": "📦 Shipped",
+    "declined": "✖ Declined",
+    "cancelled": "✖ Cancelled by customer",
+}
+ORDER_FILTERS = {
+    "Needs approval": {"pending"},
+    "Waiting for payment": {"approved"},
+    "Paid, to ship": {"paid"},
+    "All open orders": {"pending", "approved", "paid"},
+    "Everything": None,
+}
+
+FRIENDLY_CLOUD_ERRORS = {
+    "EMAIL_EXISTS": "There's already an account with that email. Use \"Sign in\" instead.",
+    "INVALID_LOGIN_CREDENTIALS": "Wrong email or password.",
+    "INVALID_PASSWORD": "Wrong email or password.",
+    "EMAIL_NOT_FOUND": "No account with that email. Use \"Create owner account\" instead.",
+    "WEAK_PASSWORD": "Please use a password with at least 6 characters.",
+    "INVALID_EMAIL": "That email address doesn't look right.",
+    "TOO_MANY_ATTEMPTS_TRY_LATER": "Too many tries. Wait a few minutes and try again.",
+    "OPERATION_NOT_ALLOWED": "Email/Password sign-in isn't turned on in Firebase (Security → Authentication → Sign-in method).",
+    "CONFIGURATION_NOT_FOUND": "Authentication isn't set up in Firebase yet (Security → Authentication → Get started).",
+    "API_KEY_INVALID": "The Firebase config looks wrong. Paste it again in Set up online orders.",
+    "TOKEN_EXPIRED": "Your sign-in expired. Please sign in again.",
+    "INVALID_REFRESH_TOKEN": "Your sign-in expired. Please sign in again.",
+    "USER_NOT_FOUND": "Your sign-in expired. Please sign in again.",
+}
+
+
+class CloudError(Exception):
+    pass
+
+
+def friendly_cloud_error(msg):
+    for key, nice in FRIENDLY_CLOUD_ERRORS.items():
+        if msg.startswith(key):
+            return nice
+    low = msg.lower()
+    if "permission" in low:
+        return ("Firebase refused access. Open \"⚙ Set up online orders\" and make sure the rules "
+                "were copied into Firebase (Databases & Storage → Firestore → Rules → Publish).")
+    if "database" in low and ("not exist" in low or "not found" in low):
+        return "The Firestore database hasn't been created yet (Firebase console → Databases & Storage → Firestore → Create database)."
+    if "api key not valid" in low:
+        return FRIENDLY_CLOUD_ERRORS["API_KEY_INVALID"]
+    return msg
+
+
+def http_json(method, url, body=None, token=None, form=False):
+    headers = {}
+    data = None
+    if body is not None:
+        if form:
+            data = urllib.parse.urlencode(body).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            text = r.read().decode("utf-8")
+            return json.loads(text) if text.strip() else {}
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode("utf-8")).get("error", {})
+        except Exception:
+            err = {}
+        msg = (err.get("message") if isinstance(err, dict) else str(err)) or f"Error {e.code}"
+        raise CloudError(friendly_cloud_error(msg)) from None
+    except urllib.error.URLError:
+        raise CloudError("Couldn't connect. Check your internet connection.") from None
+
+
+def to_fs(v):
+    """Python value -> Firestore REST value."""
+    if v is None:
+        return {"nullValue": None}
+    if isinstance(v, bool):
+        return {"booleanValue": v}
+    if isinstance(v, int):
+        return {"integerValue": str(v)}
+    if isinstance(v, float):
+        return {"doubleValue": v}
+    if isinstance(v, datetime):
+        return {"timestampValue": v.astimezone().isoformat()}
+    if isinstance(v, (list, tuple)):
+        return {"arrayValue": {"values": [to_fs(x) for x in v]}}
+    if isinstance(v, dict):
+        return {"mapValue": {"fields": {k: to_fs(x) for k, x in v.items()}}}
+    return {"stringValue": str(v)}
+
+
+def from_fs(v):
+    """Firestore REST value -> Python value."""
+    if "stringValue" in v:
+        return v["stringValue"]
+    if "integerValue" in v:
+        return int(v["integerValue"])
+    if "doubleValue" in v:
+        return float(v["doubleValue"])
+    if "booleanValue" in v:
+        return v["booleanValue"]
+    if "timestampValue" in v:
+        return v["timestampValue"]
+    if "arrayValue" in v:
+        return [from_fs(x) for x in v["arrayValue"].get("values", [])]
+    if "mapValue" in v:
+        return {k: from_fs(x) for k, x in v["mapValue"].get("fields", {}).items()}
+    return None
+
+
+def parse_firebase_config(text):
+    """Pulls apiKey/authDomain/projectId/appId out of the snippet Firebase shows you."""
+    found = dict(re.findall(r'["\']?(apiKey|authDomain|projectId|appId|storageBucket|messagingSenderId)["\']?\s*:\s*["\']([^"\']+)["\']', text))
+    if not found.get("apiKey") or not found.get("projectId"):
+        return None
+    return {k: found.get(k, "") for k in ("apiKey", "authDomain", "projectId", "appId")}
+
+
+def short_id(order_id):
+    return "#" + order_id[:6].upper()
+
+
+def nice_time(ts):
+    if not ts:
+        return ""
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone()
+        return dt.strftime("%b %d, %I:%M %p").replace(" 0", " ")
+    except ValueError:
+        return ts[:16]
+
+
+class Cloud:
+    """Owner's connection to Firebase."""
+
+    def __init__(self, config):
+        self.key = config["apiKey"]
+        self.project = config["projectId"]
+        self.id_token = None
+        self.refresh_token = None
+        self.expires = 0
+        self.uid = None
+        self.email = None
+        self.load_session()
+
+    @property
+    def signed_in(self):
+        return bool(self.refresh_token)
+
+    def _db(self, path=""):
+        return f"{FIRESTORE_URL}/projects/{self.project}/databases/(default)/documents{path}"
+
+    # ----- sign in -----
+    def sign_in(self, email, password, create=False):
+        endpoint = "accounts:signUp" if create else "accounts:signInWithPassword"
+        r = http_json("POST", f"{AUTH_URL}/{endpoint}?key={self.key}",
+                      {"email": email, "password": password, "returnSecureToken": True})
+        self.id_token = r["idToken"]
+        self.refresh_token = r["refreshToken"]
+        self.expires = time.time() + int(r.get("expiresIn", 3600)) - 60
+        self.uid = r["localId"]
+        self.email = r.get("email", email)
+        self.save_session()
+
+    def token(self):
+        if not self.refresh_token:
+            raise CloudError("Please sign in first.")
+        if not self.id_token or time.time() > self.expires:
+            try:
+                r = http_json("POST", f"{TOKEN_URL}?key={self.key}",
+                              {"grant_type": "refresh_token", "refresh_token": self.refresh_token}, form=True)
+            except CloudError:
+                self.sign_out()
+                raise
+            self.id_token = r["id_token"]
+            self.refresh_token = r["refresh_token"]
+            self.expires = time.time() + int(r.get("expires_in", 3600)) - 60
+            self.uid = r.get("user_id", self.uid)
+            self.save_session()
+        return self.id_token
+
+    def sign_out(self):
+        self.id_token = self.refresh_token = self.uid = self.email = None
+        try:
+            sessions = self._read_sessions()
+            sessions.pop(self.project, None)
+            self._write_sessions(sessions)
+        except OSError:
+            pass
+
+    # ----- remember sign-in between launches (stored in your Windows user folder, not on the website) -----
+    def _read_sessions(self):
+        try:
+            with open(SESSION_FILE, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _write_sessions(self, sessions):
+        os.makedirs(os.path.dirname(SESSION_FILE), exist_ok=True)
+        with open(SESSION_FILE, "w", encoding="utf-8") as f:
+            json.dump(sessions, f)
+
+    def save_session(self):
+        sessions = self._read_sessions()
+        sessions[self.project] = {"refresh_token": self.refresh_token, "uid": self.uid, "email": self.email}
+        try:
+            self._write_sessions(sessions)
+        except OSError:
+            pass
+
+    def load_session(self):
+        s = self._read_sessions().get(self.project)
+        if s:
+            self.refresh_token, self.uid, self.email = s.get("refresh_token"), s.get("uid"), s.get("email")
+
+    # ----- orders -----
+    def list_orders(self):
+        orders, page = [], None
+        while True:
+            url = self._db("/orders?pageSize=300") + (f"&pageToken={urllib.parse.quote(page)}" if page else "")
+            r = http_json("GET", url, token=self.token())
+            for d in r.get("documents", []):
+                o = {k: from_fs(v) for k, v in d.get("fields", {}).items()}
+                o["id"] = d["name"].rsplit("/", 1)[-1]
+                orders.append(o)
+            page = r.get("nextPageToken")
+            if not page:
+                break
+        orders.sort(key=lambda o: o.get("created") or "", reverse=True)
+        return orders
+
+    def update_order(self, order_id, fields):
+        fields = dict(fields, updated=datetime.now().astimezone())
+        mask = "&".join("updateMask.fieldPaths=" + urllib.parse.quote(k) for k in fields)
+        url = self._db(f"/orders/{order_id}?{mask}&currentDocument.exists=true")
+        http_json("PATCH", url, {"fields": {k: to_fs(v) for k, v in fields.items()}}, token=self.token())
+
+    def delete_order(self, order_id):
+        http_json("DELETE", self._db(f"/orders/{order_id}"), token=self.token())
+
+
+# ---------------------------------------------------------------------------
+# Orders tab
+# ---------------------------------------------------------------------------
+class OrdersMixin:
+    def _build_orders_tab(self):
+        f = self.orders_tab
+        self.cloud = None
+        self.orders = []
+
+        top = ttk.Frame(f)
+        top.pack(fill="x")
+        self.cloud_lbl = ttk.Label(top, text="", style="Muted.TLabel")
+        self.cloud_lbl.pack(side="left")
+        ttk.Button(top, text="⚙ Set up online orders", command=self.open_setup).pack(side="right")
+        self.signin_btn = ttk.Button(top, text="Sign in", command=self.toggle_sign_in)
+        self.signin_btn.pack(side="right", padx=6)
+        ttk.Button(top, text="🔄 Refresh", command=self.refresh_orders).pack(side="right")
+
+        fl = ttk.Frame(f)
+        fl.pack(fill="x", pady=(10, 4))
+        ttk.Label(fl, text="Show:").pack(side="left")
+        self.v_filter = tk.StringVar(value="All open orders")
+        cb = ttk.Combobox(fl, textvariable=self.v_filter, values=list(ORDER_FILTERS), state="readonly", width=22)
+        cb.pack(side="left", padx=6)
+        cb.bind("<<ComboboxSelected>>", lambda e: self.show_orders())
+
+        tw = ttk.Frame(f)
+        tw.pack(fill="both", expand=True)
+        self.otree = ttk.Treeview(tw, columns=("date", "customer", "total", "status"),
+                                  show="tree headings", selectmode="browse", height=7)
+        for col, text, w in (("#0", "Order", 80), ("date", "Placed", 120), ("customer", "Customer", 170),
+                             ("total", "Total", 80), ("status", "Status", 190)):
+            self.otree.heading(col, text=text)
+            self.otree.column(col, width=w, anchor="e" if col == "total" else "w")
+        osb = ttk.Scrollbar(tw, orient="vertical", command=self.otree.yview)
+        self.otree.configure(yscrollcommand=osb.set)
+        self.otree.pack(side="left", fill="both", expand=True)
+        osb.pack(side="right", fill="y")
+        self.otree.bind("<<TreeviewSelect>>", lambda e: self.show_order_details())
+
+        self.odetail = tk.Text(f, height=11, wrap="word", font=("Segoe UI", 10), relief="solid",
+                               borderwidth=1, padx=10, pady=8, state="disabled")
+        self.odetail.pack(fill="both", expand=True, pady=(8, 6))
+        self.odetail.tag_configure("h", font=("Segoe UI", 12, "bold"))
+        self.odetail.tag_configure("warn", foreground="#b42318")
+        self.odetail.tag_configure("muted", foreground="#6b665f")
+
+        ab = ttk.Frame(f)
+        ab.pack(fill="x")
+        self.order_btns = {
+            "approve": ttk.Button(ab, text="✅ Approve…", command=self.approve_order),
+            "decline": ttk.Button(ab, text="❌ Decline…", command=self.decline_order),
+            "paid": ttk.Button(ab, text="💰 Mark paid", command=self.mark_paid),
+            "shipped": ttk.Button(ab, text="📦 Mark shipped…", command=self.mark_shipped),
+            "email": ttk.Button(ab, text="✉ Email customer", command=self.email_customer),
+            "delete": ttk.Button(ab, text="🗑 Delete", command=self.delete_order),
+        }
+        for k, b in self.order_btns.items():
+            b.pack(side="right" if k == "delete" else "left", padx=(0, 6))
+
+        self.connect_cloud()
+
+    # ----- connection -----
+    def firebase_config(self):
+        fb = self.data["store"].get("firebase") or {}
+        return fb if fb.get("apiKey") and fb.get("projectId") else None
+
+    def connect_cloud(self):
+        cfg = self.firebase_config()
+        self.cloud = Cloud(cfg) if cfg else None
+        self.update_cloud_ui()
+        if self.cloud and self.cloud.signed_in:
+            self.after(300, lambda: self.refresh_orders(quiet=True))
+
+    def update_cloud_ui(self):
+        if not self.cloud:
+            self.cloud_lbl.config(text="Online orders aren't set up yet. Click \"⚙ Set up online orders\".")
+            self.signin_btn.config(state="disabled", text="Sign in")
+        elif self.cloud.signed_in:
+            on = "ON" if self.data["store"].get("accounts_enabled") else "OFF (customers can't order yet)"
+            self.cloud_lbl.config(text=f"Signed in as {self.cloud.email}  •  Accounts on website: {on}")
+            self.signin_btn.config(state="normal", text="Sign out")
+        else:
+            self.cloud_lbl.config(text="Sign in with your owner account to see orders.")
+            self.signin_btn.config(state="normal", text="Sign in")
+        self.show_orders()
+
+    def toggle_sign_in(self):
+        if not self.cloud:
+            return
+        if self.cloud.signed_in:
+            self.cloud.sign_out()
+            self.orders = []
+            self.update_cloud_ui()
+            return
+        email = simpledialog.askstring("Sign in", "Owner email:", parent=self,
+                                       initialvalue=self.cloud.email or "")
+        if not email:
+            return
+        pw = simpledialog.askstring("Sign in", "Password:", show="•", parent=self)
+        if not pw:
+            return
+        try:
+            self.cloud.sign_in(email.strip(), pw)
+        except CloudError as e:
+            messagebox.showerror("Sign in", str(e))
+            return
+        owner = (self.data["store"].get("firebase") or {}).get("owner_uid")
+        if owner and owner != self.cloud.uid:
+            messagebox.showwarning("Sign in", "That isn't the owner account you set up, so you won't be able to "
+                                   "see orders. Sign in with your owner account, or redo the rules in Setup.")
+        self.update_cloud_ui()
+        self.refresh_orders()
+
+    def cloud_call(self, fn, *args):
+        """Runs a Firebase call with a busy cursor. Returns (ok, result)."""
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            return True, fn(*args)
+        except CloudError as e:
+            messagebox.showerror("Orders", str(e))
+            self.update_cloud_ui()
+            return False, None
+        finally:
+            self.config(cursor="")
+
+    # ----- list -----
+    def refresh_orders(self, quiet=False):
+        if not self.cloud or not self.cloud.signed_in:
+            if not quiet:
+                self.update_cloud_ui()
+            return
+        if quiet:
+            try:
+                self.orders = self.cloud.list_orders()
+            except CloudError:
+                return
+        else:
+            ok, res = self.cloud_call(self.cloud.list_orders)
+            if not ok:
+                return
+            self.orders = res
+        self.show_orders()
+
+    def show_orders(self):
+        keep = self.otree.selection()
+        self.otree.delete(*self.otree.get_children())
+        wanted = ORDER_FILTERS.get(self.v_filter.get())
+        for o in self.orders:
+            if wanted is not None and o.get("status") not in wanted:
+                continue
+            sym = o.get("currency_symbol", "$")
+            total = o.get("amount_due", o.get("subtotal", 0)) or 0
+            self.otree.insert("", "end", iid=o["id"], text=short_id(o["id"]),
+                              values=(nice_time(o.get("created")), o.get("name") or o.get("email", ""),
+                                      f"{sym}{float(total):.2f}", ORDER_STATUS.get(o.get("status"), o.get("status"))))
+        if keep and self.otree.exists(keep[0]):
+            self.otree.selection_set(keep[0])
+        new = sum(1 for o in self.orders if o.get("status") == "pending")
+        self.tabs.tab(self.orders_tab, text=f"  Orders ({new} new)  " if new else "  Orders  ")
+        self.show_order_details()
+
+    def selected_order(self):
+        sel = self.otree.selection()
+        return next((o for o in self.orders if sel and o["id"] == sel[0]), None)
+
+    def show_order_details(self):
+        o = self.selected_order()
+        t = self.odetail
+        t.config(state="normal")
+        t.delete("1.0", "end")
+        st = o.get("status") if o else None
+        for k, b in self.order_btns.items():
+            allowed = {
+                "approve": st == "pending", "decline": st in ("pending", "approved"),
+                "paid": st == "approved", "shipped": st == "paid",
+                "email": bool(o), "delete": bool(o),
+            }[k]
+            b.config(state="normal" if allowed else "disabled")
+        if not o:
+            if self.cloud and self.cloud.signed_in:
+                t.insert("end", "Select an order to see its details." if self.orders else "No orders yet.", "muted")
+            t.config(state="disabled")
+            return
+
+        sym = o.get("currency_symbol", "$")
+        t.insert("end", f"Order {short_id(o['id'])}   ", "h")
+        t.insert("end", ORDER_STATUS.get(st, st) + "\n", "muted")
+        t.insert("end", f"Placed {nice_time(o.get('created'))}\n\n", "muted")
+        t.insert("end", f"{o.get('name', '')}  <{o.get('email', '')}>\n")
+        t.insert("end", (o.get("address") or "(no address)") + "\n\n")
+        if o.get("notes"):
+            t.insert("end", "Customer notes: ", "h")
+            t.insert("end", o["notes"] + "\n\n")
+
+        by_id = {p.get("id"): p for p in self.data["products"]}
+        computed = 0.0
+        for it in o.get("items", []):
+            qty = int(it.get("qty", 1))
+            price = float(it.get("price", 0))
+            computed += qty * price
+            opt = f" ({it['option']})" if it.get("option") else ""
+            t.insert("end", f"  {qty} × {it.get('name')}{opt}  —  {sym}{price * qty:.2f}\n")
+            p = by_id.get(it.get("id"))
+            if not p:
+                t.insert("end", "      ⚠ this item isn't in your store anymore\n", "warn")
+            elif abs(float(p.get("price") or 0) - price) > 0.005:
+                t.insert("end", f"      ⚠ your store price is {sym}{float(p.get('price') or 0):.2f}\n", "warn")
+        subtotal = float(o.get("subtotal", 0) or 0)
+        t.insert("end", f"\nSubtotal: {sym}{subtotal:.2f}\n", "h")
+        if abs(subtotal - computed) > 0.005:
+            t.insert("end", f"⚠ Items add up to {sym}{computed:.2f}. Double-check before approving.\n", "warn")
+        if o.get("amount_due") is not None:
+            t.insert("end", f"Amount due: {sym}{float(o['amount_due']):.2f}\n")
+        if o.get("pay_link"):
+            t.insert("end", f"Payment link: {o['pay_link']}\n", "muted")
+        if o.get("seller_message"):
+            t.insert("end", f"Your message: {o['seller_message']}\n", "muted")
+        if o.get("tracking"):
+            t.insert("end", f"Tracking: {o['tracking']}\n", "muted")
+        if st == "approved":
+            t.insert("end", f"\nWhen the PayPal payment arrives (note should say {short_id(o['id'])}), click \"Mark paid\".\n", "muted")
+        t.config(state="disabled")
+
+    # ----- actions -----
+    def set_order(self, o, fields, msg):
+        ok, _ = self.cloud_call(self.cloud.update_order, o["id"], fields)
+        if ok:
+            o.update(fields)
+            self.show_orders()
+            self.status.config(text=f"✓ {short_id(o['id'])} {msg}")
+
+    def approve_order(self):
+        o = self.selected_order()
+        if o and o.get("status") == "pending":
+            ApproveDialog(self, o)
+
+    def decline_order(self):
+        o = self.selected_order()
+        if not o:
+            return
+        reason = simpledialog.askstring("Decline order", f"Decline {short_id(o['id'])}?\n\n"
+                                        "Optional message the customer will see (e.g. why):", parent=self)
+        if reason is None:
+            return
+        self.set_order(o, {"status": "declined", "seller_message": reason.strip()}, "declined")
+
+    def mark_paid(self):
+        o = self.selected_order()
+        if o and messagebox.askyesno("Mark paid", f"Have you received the payment for {short_id(o['id'])}?"):
+            self.set_order(o, {"status": "paid"}, "marked paid")
+
+    def mark_shipped(self):
+        o = self.selected_order()
+        if not o:
+            return
+        tracking = simpledialog.askstring("Mark shipped", "Tracking number (optional):", parent=self)
+        if tracking is None:
+            return
+        self.set_order(o, {"status": "shipped", "tracking": tracking.strip()}, "marked shipped")
+
+    def email_customer(self):
+        o = self.selected_order()
+        if o and o.get("email"):
+            subject = urllib.parse.quote(f"Your order {short_id(o['id'])}")
+            webbrowser.open(f"mailto:{o['email']}?subject={subject}")
+
+    def delete_order(self):
+        o = self.selected_order()
+        if not o or not messagebox.askyesno(
+                "Delete order", f"Permanently delete order {short_id(o['id'])}? This can't be undone.\n\n"
+                "(The customer will no longer see it either.)"):
+            return
+        ok, _ = self.cloud_call(self.cloud.delete_order, o["id"])
+        if ok:
+            self.orders.remove(o)
+            self.show_orders()
+
+    def open_setup(self):
+        SetupDialog(self)
+
+
+class ApproveDialog(tk.Toplevel):
+    def __init__(self, app, order):
+        super().__init__(app)
+        self.app, self.o = app, order
+        self.title(f"Approve order {short_id(order['id'])}")
+        self.transient(app)
+        self.resizable(False, False)
+        store = app.data["store"]
+        self.sym = order.get("currency_symbol") or store.get("currency_symbol", "$")
+        self.code = (order.get("currency_code") or store.get("currency_code") or "USD").upper()
+        self.pp = re.sub(r"^(https?://)?(www\.)?paypal\.me/|^@", "", (store.get("paypal_me") or "").strip()).split("/")[0]
+
+        f = ttk.Frame(self, padding=16)
+        f.pack(fill="both", expand=True)
+        f.columnconfigure(1, weight=1)
+        ttk.Label(f, text=f"Items subtotal: {self.sym}{float(order.get('subtotal', 0)):.2f}").grid(row=0, column=0, columnspan=2, sticky="w")
+
+        ttk.Label(f, text="Amount to charge").grid(row=1, column=0, sticky="w", pady=(12, 4), padx=(0, 10))
+        self.v_amount = tk.StringVar(value=f"{float(order.get('subtotal', 0)):.2f}")
+        ttk.Entry(f, textvariable=self.v_amount, width=12).grid(row=1, column=1, sticky="w", pady=(12, 4))
+        ttk.Label(f, text="Add shipping here if you charge it.", style="Muted.TLabel").grid(row=2, column=1, sticky="w")
+
+        ttk.Label(f, text="Payment link").grid(row=3, column=0, sticky="w", pady=(12, 4))
+        self.v_link = tk.StringVar()
+        ttk.Entry(f, textvariable=self.v_link, width=52).grid(row=3, column=1, sticky="ew", pady=(12, 4))
+        hint = ("Filled in from your PayPal.me. You can paste a PayPal invoice link instead."
+                if self.pp else "Paste a PayPal (or other) payment link, or set your PayPal.me in Store settings.")
+        ttk.Label(f, text=hint, style="Muted.TLabel").grid(row=4, column=1, sticky="w")
+
+        ttk.Label(f, text="Message to customer").grid(row=5, column=0, sticky="nw", pady=(12, 4))
+        self.msg = tk.Text(f, height=3, width=52, wrap="word", font=("Segoe UI", 10), relief="solid", borderwidth=1)
+        self.msg.grid(row=5, column=1, sticky="ew", pady=(12, 4))
+        ttk.Label(f, text="Optional, e.g. \"Thanks! Ships within 5 days.\"", style="Muted.TLabel").grid(row=6, column=1, sticky="w")
+
+        b = ttk.Frame(f)
+        b.grid(row=7, column=0, columnspan=2, sticky="e", pady=(16, 0))
+        ttk.Button(b, text="Cancel", command=self.destroy).pack(side="right")
+        ttk.Button(b, text="✅ Approve", style="Big.TButton", command=self.ok).pack(side="right", padx=8)
+
+        self.link_edited = False
+        self.auto_link()
+        self.v_amount.trace_add("write", lambda *a: self.auto_link())
+        self.v_link.trace_add("write", lambda *a: self.mark_edited())
+        self.grab_set()
+
+    def amount(self):
+        try:
+            return round(float(self.v_amount.get().strip().lstrip("$£€").replace(",", ".")), 2)
+        except ValueError:
+            return None
+
+    def auto_link(self):
+        if self.link_edited or not self.pp:
+            return
+        a = self.amount()
+        self._setting = True
+        self.v_link.set(f"https://paypal.me/{self.pp}/{a:.2f}{self.code}" if a is not None else "")
+        self._setting = False
+
+    def mark_edited(self):
+        if not getattr(self, "_setting", False):
+            self.link_edited = True
+
+    def ok(self):
+        a = self.amount()
+        if a is None or a <= 0:
+            messagebox.showerror("Approve", "Please enter the amount to charge.", parent=self)
+            return
+        link = self.v_link.get().strip()
+        if link and not link.startswith("https://"):
+            messagebox.showerror("Approve", "The payment link should start with https://", parent=self)
+            return
+        if not link and not messagebox.askyesno(
+                "Approve", "There's no payment link, so the customer will be told you'll email payment "
+                "details. Approve anyway?", parent=self):
+            return
+        message = self.msg.get("1.0", "end-1c").strip()
+        self.destroy()
+        self.app.set_order(self.o, {
+            "status": "approved", "amount_due": a, "pay_link": link, "seller_message": message,
+        }, "approved. The customer can pay now.")
+
+
+class SetupDialog(tk.Toplevel):
+    """One-time setup: Firebase config, owner account, database rules."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("Set up online orders")
+        self.geometry("760x680")
+        self.transient(app)
+        store = app.data["store"]
+        fb = dict(store.get("firebase") or {})
+
+        canvas_frame = ttk.Frame(self, padding=16)
+        canvas_frame.pack(fill="both", expand=True)
+        f = canvas_frame
+        f.columnconfigure(0, weight=1)
+
+        ttk.Label(f, text="Step 1: Firebase config", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(f, text="In the Firebase console: ⚙ Project settings → Your apps → </> Web app → copy the "
+                          "firebaseConfig = { … } part and paste it here.", style="Muted.TLabel",
+                  wraplength=700).grid(row=1, column=0, sticky="w")
+        self.cfg_text = tk.Text(f, height=7, font=("Consolas", 9), relief="solid", borderwidth=1)
+        self.cfg_text.grid(row=2, column=0, sticky="ew", pady=6)
+        if fb.get("apiKey"):
+            self.cfg_text.insert("1.0", "const firebaseConfig = {\n" + "".join(
+                f'  {k}: "{fb.get(k, "")}",\n' for k in ("apiKey", "authDomain", "projectId", "appId")) + "};")
+
+        ttk.Label(f, text="Step 2: Your owner account", style="Title.TLabel").grid(row=3, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="This is the login you'll use in the Store Editor to manage orders. Only this "
+                          "account can approve orders.", style="Muted.TLabel", wraplength=700).grid(row=4, column=0, sticky="w")
+        acc = ttk.Frame(f)
+        acc.grid(row=5, column=0, sticky="w", pady=6)
+        ttk.Label(acc, text="Email").grid(row=0, column=0, padx=(0, 6))
+        self.v_email = tk.StringVar(value=(app.cloud.email if app.cloud and app.cloud.email else store.get("contact_email", "")))
+        ttk.Entry(acc, textvariable=self.v_email, width=30).grid(row=0, column=1)
+        ttk.Label(acc, text="Password").grid(row=0, column=2, padx=(12, 6))
+        self.v_pw = tk.StringVar()
+        ttk.Entry(acc, textvariable=self.v_pw, show="•", width=18).grid(row=0, column=3)
+        ab = ttk.Frame(f)
+        ab.grid(row=6, column=0, sticky="w")
+        ttk.Button(ab, text="Create owner account", command=lambda: self.connect(True)).pack(side="left")
+        ttk.Button(ab, text="I already have one: sign in", command=lambda: self.connect(False)).pack(side="left", padx=6)
+        self.acc_lbl = ttk.Label(ab, text="", style="Muted.TLabel")
+        self.acc_lbl.pack(side="left", padx=6)
+
+        ttk.Label(f, text="Step 3: Database rules", style="Title.TLabel").grid(row=7, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(f, text="Copy these and paste them in Firebase console → Databases & Storage → Firestore → Rules "
+                          "(replace everything), then click Publish.", style="Muted.TLabel",
+                  wraplength=700).grid(row=8, column=0, sticky="w")
+        self.rules = tk.Text(f, height=8, font=("Consolas", 9), relief="solid", borderwidth=1)
+        self.rules.grid(row=9, column=0, sticky="nsew", pady=6)
+        f.rowconfigure(9, weight=1)
+        self.copy_btn = ttk.Button(f, text="📋 Copy rules", command=self.copy_rules)
+        self.copy_btn.grid(row=10, column=0, sticky="w")
+
+        self.v_on = tk.BooleanVar(value=bool(store.get("accounts_enabled")))
+        ttk.Checkbutton(f, text="Turn on accounts & online orders on my website (takes effect when you Publish)",
+                        variable=self.v_on).grid(row=11, column=0, sticky="w", pady=(14, 0))
+
+        b = ttk.Frame(f)
+        b.grid(row=12, column=0, sticky="e", pady=(12, 0))
+        ttk.Button(b, text="Save", style="Big.TButton", command=self.save).pack(side="right")
+
+        self.owner_uid = fb.get("owner_uid") or (app.cloud.uid if app.cloud else None)
+        self.show_rules()
+        self.grab_set()
+
+    def config_from_box(self):
+        return parse_firebase_config(self.cfg_text.get("1.0", "end"))
+
+    def show_rules(self):
+        self.rules.config(state="normal")
+        self.rules.delete("1.0", "end")
+        if self.owner_uid:
+            self.rules.insert("1.0", RULES_TEMPLATE.replace("OWNER_UID", self.owner_uid))
+            self.copy_btn.config(state="normal")
+            self.acc_lbl.config(text="✓ Owner account connected")
+        else:
+            self.rules.insert("1.0", "(Finish step 2 first. Your rules will appear here.)")
+            self.copy_btn.config(state="disabled")
+        self.rules.config(state="disabled")
+
+    def connect(self, create):
+        cfg = self.config_from_box()
+        if not cfg:
+            messagebox.showerror("Setup", "Step 1: that doesn't look like a Firebase config. It should contain "
+                                 "apiKey and projectId.", parent=self)
+            return
+        email, pw = self.v_email.get().strip(), self.v_pw.get()
+        if not email or not pw:
+            messagebox.showerror("Setup", "Enter an email and password for your owner account.", parent=self)
+            return
+        cloud = Cloud(cfg)
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            cloud.sign_in(email, pw, create=create)
+        except CloudError as e:
+            messagebox.showerror("Setup", str(e), parent=self)
+            return
+        finally:
+            self.config(cursor="")
+        self.app.cloud = cloud
+        self.owner_uid = cloud.uid
+        self.v_pw.set("")
+        self.show_rules()
+
+    def copy_rules(self):
+        self.clipboard_clear()
+        self.clipboard_append(self.rules.get("1.0", "end-1c"))
+        self.copy_btn.config(text="✓ Copied! Now paste them in Firebase")
+
+    def save(self):
+        cfg = self.config_from_box()
+        store = self.app.data["store"]
+        if cfg:
+            if self.owner_uid:
+                cfg["owner_uid"] = self.owner_uid
+            store["firebase"] = cfg
+        elif self.cfg_text.get("1.0", "end").strip():
+            messagebox.showerror("Setup", "Step 1: that doesn't look like a Firebase config.", parent=self)
+            return
+        if self.v_on.get() and not (cfg and self.owner_uid):
+            messagebox.showerror("Setup", "Finish steps 1–3 before turning on online orders.", parent=self)
+            return
+        store["accounts_enabled"] = self.v_on.get()
+        self.app.mark_dirty()
+        self.app.save()
+        self.destroy()
+        self.app.connect_cloud()
+        if self.v_on.get():
+            messagebox.showinfo("Setup", "Saved! Click \"🚀 Publish to website\" to turn on accounts and the cart "
+                                "on your live store.", parent=self.app)
+
+
+# ---------------------------------------------------------------------------
+# The app
+# ---------------------------------------------------------------------------
+class StoreEditor(OrdersMixin, tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Store Editor")
+        self.geometry("1080x720")
+        self.minsize(900, 600)
+
+        try:
+            self.data = load_data()
+        except Exception as e:
+            messagebox.showerror("Store Editor", f"Couldn't read products.json:\n\n{e}")
+            self.destroy()
+            return
+
+        self.current = None      # index of the product being edited
+        self.loading = False     # True while filling the form (ignore change events)
+        self.dirty = False
+        self.thumb = None        # keeps the photo preview alive
+
+        self._style()
+        self._build()
+        self.refresh_list()
+        if self.data["products"]:
+            self.select(0)
+        else:
+            self.show_form(False)
+
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.bind_all("<Control-s>", lambda e: self.save())
+
+    # ---------- look ----------
+    def _style(self):
+        st = ttk.Style(self)
+        if "vista" in st.theme_names():
+            st.theme_use("vista")
+        elif "clam" in st.theme_names():
+            st.theme_use("clam")
+        self.option_add("*Font", ("Segoe UI", 10))
+        st.configure("Title.TLabel", font=("Segoe UI", 15, "bold"))
+        st.configure("Muted.TLabel", foreground="#6b665f")
+        st.configure("Big.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 6))
+        st.configure("Treeview", rowheight=28)
+
+    # ---------- layout ----------
+    def _build(self):
+        # Bottom bar
+        bar = ttk.Frame(self, padding=(12, 8))
+        bar.pack(side="bottom", fill="x")
+        ttk.Button(bar, text="💾  Save", style="Big.TButton", command=self.save).pack(side="left")
+        ttk.Button(bar, text="👀  Preview in browser", style="Big.TButton", command=self.preview).pack(side="left", padx=8)
+        ttk.Button(bar, text="🚀  Publish to website", style="Big.TButton", command=self.publish).pack(side="left")
+        self.status = ttk.Label(bar, text="", style="Muted.TLabel")
+        self.status.pack(side="right")
+
+        ttk.Separator(self).pack(side="bottom", fill="x")
+
+        body = ttk.Frame(self)
+        body.pack(fill="both", expand=True)
+
+        # ----- left: list of items -----
+        left = ttk.Frame(body, padding=12)
+        left.pack(side="left", fill="y")
+        ttk.Label(left, text="Your items", style="Title.TLabel").pack(anchor="w")
+
+        tree_wrap = ttk.Frame(left)
+        tree_wrap.pack(fill="both", expand=True, pady=(8, 8))
+        self.tree = ttk.Treeview(tree_wrap, columns=("price", "status"), show="tree headings",
+                                 selectmode="browse", height=18)
+        self.tree.heading("#0", text="Name")
+        self.tree.heading("price", text="Price")
+        self.tree.heading("status", text="Status")
+        self.tree.column("#0", width=190)
+        self.tree.column("price", width=70, anchor="e")
+        self.tree.column("status", width=80)
+        sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
+
+        btns = ttk.Frame(left)
+        btns.pack(fill="x")
+        ttk.Button(btns, text="➕ New item", command=self.add_product).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(btns, text="⧉ Duplicate", command=self.duplicate_product).grid(row=0, column=1, sticky="ew", pady=2)
+        ttk.Button(btns, text="▲ Move up", command=lambda: self.move(-1)).grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(btns, text="▼ Move down", command=lambda: self.move(1)).grid(row=1, column=1, sticky="ew", pady=2)
+        ttk.Button(btns, text="🗑 Delete", command=self.delete_product).grid(row=2, column=0, columnspan=2, sticky="ew", pady=2)
+        btns.columnconfigure((0, 1), weight=1)
+
+        ttk.Separator(body, orient="vertical").pack(side="left", fill="y")
+
+        # ----- right: tabs -----
+        self.tabs = ttk.Notebook(body)
+        self.tabs.pack(side="left", fill="both", expand=True, padx=12, pady=12)
+        self.item_tab = ttk.Frame(self.tabs, padding=14)
+        self.store_tab = ttk.Frame(self.tabs, padding=14)
+        self.tabs.add(self.item_tab, text="  Item details  ")
+        self.tabs.add(self.store_tab, text="  Store settings  ")
+        self.orders_tab = ttk.Frame(self.tabs, padding=14)
+        self.tabs.add(self.orders_tab, text="  Orders  ")
+        self._build_item_form()
+        self._build_store_form()
+        self._build_orders_tab()
+
+    def _build_item_form(self):
+        f = self.item_tab
+        self.empty_msg = ttk.Label(f, text="No items yet. Click \"➕ New item\" to add your first one.",
+                                   style="Muted.TLabel")
+        self.form = ttk.Frame(f)
+        self.form.columnconfigure(1, weight=1)
+
+        self.v_name = tk.StringVar()
+        self.v_price = tk.StringVar()
+        self.v_category = tk.StringVar()
+        self.v_opt_label = tk.StringVar()
+        self.v_options = tk.StringVar()
+        self.v_link = tk.StringVar()
+        self.v_stock = tk.BooleanVar()
+        self.v_featured = tk.BooleanVar()
+        self.v_hidden = tk.BooleanVar()
+
+        r = 0
+
+        def label(text, hint=None):
+            nonlocal r
+            ttk.Label(self.form, text=text).grid(row=r, column=0, sticky="nw", pady=5, padx=(0, 12))
+            if hint:
+                ttk.Label(self.form, text=hint, style="Muted.TLabel").grid(row=r + 1, column=1, sticky="w")
+
+        label("Name")
+        ttk.Entry(self.form, textvariable=self.v_name).grid(row=r, column=1, sticky="ew", pady=5)
+        r += 1
+
+        label("Price")
+        pf = ttk.Frame(self.form)
+        pf.grid(row=r, column=1, sticky="w", pady=5)
+        self.currency_lbl = ttk.Label(pf, text="$")
+        self.currency_lbl.pack(side="left")
+        ttk.Entry(pf, textvariable=self.v_price, width=10).pack(side="left", padx=(4, 0))
+        r += 1
+
+        label("Category")
+        self.cat_box = ttk.Combobox(self.form, textvariable=self.v_category)
+        self.cat_box.grid(row=r, column=1, sticky="w", pady=5)
+        r += 1
+
+        label("Description")
+        self.desc = tk.Text(self.form, height=6, wrap="word", font=("Segoe UI", 10),
+                            relief="solid", borderwidth=1, padx=6, pady=4)
+        self.desc.grid(row=r, column=1, sticky="ew", pady=5)
+        self.desc.bind("<<Modified>>", self.on_desc_change)
+        r += 1
+
+        # Photos
+        label("Photos")
+        ph = ttk.Frame(self.form)
+        ph.grid(row=r, column=1, sticky="ew", pady=5)
+        self.photo_list = tk.Listbox(ph, height=5, activestyle="none", relief="solid", borderwidth=1,
+                                     exportselection=False)
+        self.photo_list.pack(side="left", fill="both", expand=True)
+        self.photo_list.bind("<<ListboxSelect>>", lambda e: self.show_thumb())
+        pb = ttk.Frame(ph)
+        pb.pack(side="left", padx=8, anchor="n")
+        ttk.Button(pb, text="Add photos…", command=self.add_photos).pack(fill="x", pady=1)
+        ttk.Button(pb, text="Make main photo", command=self.photo_to_front).pack(fill="x", pady=1)
+        ttk.Button(pb, text="Remove", command=self.remove_photo).pack(fill="x", pady=1)
+        self.thumb_lbl = ttk.Label(ph)
+        self.thumb_lbl.pack(side="left", padx=4, anchor="n")
+        r += 1
+        ttk.Label(self.form, text="The first photo is the one shown in the shop grid.",
+                  style="Muted.TLabel").grid(row=r, column=1, sticky="w")
+        r += 1
+
+        label("Choices")
+        of = ttk.Frame(self.form)
+        of.grid(row=r, column=1, sticky="ew", pady=(10, 0))
+        of.columnconfigure(3, weight=1)
+        ttk.Label(of, text="Label:").grid(row=0, column=0)
+        ttk.Entry(of, textvariable=self.v_opt_label, width=10).grid(row=0, column=1, padx=(4, 10))
+        ttk.Label(of, text="Choices:").grid(row=0, column=2)
+        ttk.Entry(of, textvariable=self.v_options).grid(row=0, column=3, sticky="ew", padx=(4, 0))
+        r += 1
+        ttk.Label(self.form, text="Optional. Separate with commas, e.g.  Red, Black, Silk Gold",
+                  style="Muted.TLabel").grid(row=r, column=1, sticky="w")
+        r += 1
+
+        label("Buy link")
+        ttk.Entry(self.form, textvariable=self.v_link).grid(row=r, column=1, sticky="ew", pady=(10, 0))
+        r += 1
+        ttk.Label(self.form, text="Optional. A PayPal payment link, Stripe or Etsy link for this item.\nLeave empty to use your PayPal.me (Store settings) or take orders by email.",
+                  style="Muted.TLabel").grid(row=r, column=1, sticky="w")
+        r += 1
+
+        cf = ttk.Frame(self.form)
+        cf.grid(row=r, column=1, sticky="w", pady=(12, 0))
+        ttk.Checkbutton(cf, text="In stock", variable=self.v_stock).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(cf, text="Featured", variable=self.v_featured).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(cf, text="Hidden (don't show on website)", variable=self.v_hidden).pack(side="left")
+
+        for v in (self.v_name, self.v_price, self.v_category, self.v_opt_label, self.v_options,
+                  self.v_link, self.v_stock, self.v_featured, self.v_hidden):
+            v.trace_add("write", lambda *a: self.form_changed())
+
+    def _build_store_form(self):
+        f = self.store_tab
+        f.columnconfigure(1, weight=1)
+        s = self.data["store"]
+        self.s_vars = {}
+
+        def row(r, key, text, hint=None):
+            ttk.Label(f, text=text).grid(row=r, column=0, sticky="nw", pady=5, padx=(0, 12))
+            v = tk.StringVar(value=s.get(key, ""))
+            ttk.Entry(f, textvariable=v).grid(row=r, column=1, sticky="ew", pady=5)
+            v.trace_add("write", lambda *a: self.store_changed())
+            self.s_vars[key] = v
+            if hint:
+                ttk.Label(f, text=hint, style="Muted.TLabel").grid(row=r, column=2, sticky="w", padx=8)
+
+        row(0, "name", "Store name")
+        row(1, "tagline", "Tagline", "shown under the name")
+        row(2, "contact_email", "Contact email", "orders are emailed here")
+        row(3, "currency_symbol", "Currency symbol", "e.g. $  £  €")
+        row(4, "currency_code", "Currency code", "3 letters for PayPal: USD, GBP, EUR, CAD…")
+        row(5, "paypal_me", "PayPal.me username", "adds a \"Pay with PayPal\" button to every item")
+        if not self.s_vars["currency_code"].get():
+            self.loading = True
+            self.s_vars["currency_code"].set("USD")
+            self.loading = False
+
+        ttk.Label(f, text="About text").grid(row=6, column=0, sticky="nw", pady=5)
+        self.about = tk.Text(f, height=7, wrap="word", font=("Segoe UI", 10), relief="solid",
+                             borderwidth=1, padx=6, pady=4)
+        self.about.insert("1.0", s.get("about", ""))
+        self.about.edit_modified(False)
+        self.about.grid(row=6, column=1, sticky="ew", pady=5)
+        self.about.bind("<<Modified>>", self.on_about_change)
+        ttk.Label(f, text="leave a blank line\nbetween paragraphs", style="Muted.TLabel").grid(row=6, column=2, sticky="nw", padx=8)
+
+        ttk.Label(f, text="Links", style="Title.TLabel").grid(row=7, column=0, columnspan=3, sticky="w", pady=(18, 4))
+        ttk.Label(f, text="Social / shop links shown in the Contact section. Leave a URL empty to hide it.",
+                  style="Muted.TLabel").grid(row=8, column=0, columnspan=3, sticky="w")
+        links = list(s.get("links", []))
+        while len(links) < 4:
+            links.append({"label": "", "url": ""})
+        self.link_vars = []
+        for i, l in enumerate(links[:4]):
+            lv = tk.StringVar(value=l.get("label", ""))
+            uv = tk.StringVar(value=l.get("url", ""))
+            ttk.Entry(f, textvariable=lv, width=16).grid(row=9 + i, column=0, sticky="w", pady=3, padx=(0, 12))
+            ttk.Entry(f, textvariable=uv).grid(row=9 + i, column=1, sticky="ew", pady=3)
+            for v in (lv, uv):
+                v.trace_add("write", lambda *a: self.store_changed())
+            self.link_vars.append((lv, uv))
+
+    # ---------- list ----------
+    def status_text(self, p):
+        if p.get("hidden"):
+            return "hidden"
+        if not p.get("in_stock", True):
+            return "sold out"
+        return "★ featured" if p.get("featured") else "for sale"
+
+    def refresh_list(self):
+        self.tree.delete(*self.tree.get_children())
+        sym = self.data["store"].get("currency_symbol", "$")
+        for i, p in enumerate(self.data["products"]):
+            try:
+                price = f"{sym}{float(p.get('price') or 0):.2f}"
+            except (TypeError, ValueError):
+                price = "?"
+            self.tree.insert("", "end", iid=str(i), text=p.get("name") or "(no name)",
+                             values=(price, self.status_text(p)))
+        cats = sorted({p.get("category") for p in self.data["products"] if p.get("category")})
+        self.cat_box["values"] = cats
+        self.currency_lbl.config(text=sym)
+
+    def update_row(self, i):
+        p = self.data["products"][i]
+        sym = self.data["store"].get("currency_symbol", "$")
+        try:
+            price = f"{sym}{float(p.get('price') or 0):.2f}"
+        except (TypeError, ValueError):
+            price = "?"
+        self.tree.item(str(i), text=p.get("name") or "(no name)", values=(price, self.status_text(p)))
+
+    def on_tree_select(self, _e=None):
+        sel = self.tree.selection()
+        if sel and int(sel[0]) != self.current:
+            self.load_form(int(sel[0]))
+
+    def select(self, i):
+        self.tree.selection_set(str(i))
+        self.tree.see(str(i))
+        self.load_form(i)
+
+    def show_form(self, yes):
+        if yes:
+            self.empty_msg.pack_forget()
+            self.form.pack(fill="both", expand=True)
+        else:
+            self.form.pack_forget()
+            self.empty_msg.pack(pady=40)
+
+    # ---------- form <-> data ----------
+    def load_form(self, i):
+        self.current = i
+        p = self.data["products"][i]
+        self.loading = True
+        self.v_name.set(p.get("name", ""))
+        price = p.get("price", 0)
+        self.v_price.set(f"{float(price):.2f}" if isinstance(price, (int, float)) else str(price))
+        self.v_category.set(p.get("category", ""))
+        self.desc.delete("1.0", "end")
+        self.desc.insert("1.0", p.get("description", ""))
+        self.desc.edit_modified(False)
+        self.v_opt_label.set(p.get("options_label", "Color"))
+        self.v_options.set(", ".join(p.get("options", [])))
+        self.v_link.set(p.get("buy_link", ""))
+        self.v_stock.set(bool(p.get("in_stock", True)))
+        self.v_featured.set(bool(p.get("featured", False)))
+        self.v_hidden.set(bool(p.get("hidden", False)))
+        self.refresh_photos()
+        self.loading = False
+        self.show_form(True)
+        self.tabs.select(self.item_tab)
+
+    def form_changed(self):
+        if self.loading or self.current is None:
+            return
+        p = self.data["products"][self.current]
+        p["name"] = self.v_name.get().strip()
+        price_txt = self.v_price.get().strip().replace(",", ".").lstrip("$£€")
+        try:
+            p["price"] = round(float(price_txt), 2) if price_txt else 0.0
+        except ValueError:
+            pass  # keep last good price while typing
+        p["category"] = self.v_category.get().strip()
+        p["options_label"] = self.v_opt_label.get().strip() or "Option"
+        p["options"] = [o.strip() for o in self.v_options.get().split(",") if o.strip()]
+        p["buy_link"] = self.v_link.get().strip()
+        p["in_stock"] = self.v_stock.get()
+        p["featured"] = self.v_featured.get()
+        p["hidden"] = self.v_hidden.get()
+        self.update_row(self.current)
+        self.mark_dirty()
+
+    def on_desc_change(self, _e=None):
+        if self.desc.edit_modified():
+            self.desc.edit_modified(False)
+            if not self.loading and self.current is not None:
+                self.data["products"][self.current]["description"] = self.desc.get("1.0", "end-1c").strip()
+                self.mark_dirty()
+
+    def store_changed(self):
+        if self.loading:
+            return
+        s = self.data["store"]
+        for k, v in self.s_vars.items():
+            s[k] = v.get().strip()
+        s["links"] = [{"label": lv.get().strip(), "url": uv.get().strip()}
+                      for lv, uv in self.link_vars if lv.get().strip() or uv.get().strip()]
+        self.currency_lbl.config(text=s.get("currency_symbol", "$"))
+        self.mark_dirty()
+
+    def on_about_change(self, _e=None):
+        if self.about.edit_modified():
+            self.about.edit_modified(False)
+            self.data["store"]["about"] = self.about.get("1.0", "end-1c").strip()
+            self.mark_dirty()
+
+    def mark_dirty(self):
+        self.dirty = True
+        self.status.config(text="● Unsaved changes")
+        self.title("Store Editor  •  unsaved")
+
+    # ---------- item actions ----------
+    def add_product(self):
+        p = json.loads(json.dumps(NEW_PRODUCT))
+        self.data["products"].append(p)
+        self.refresh_list()
+        self.select(len(self.data["products"]) - 1)
+        self.mark_dirty()
+
+    def duplicate_product(self):
+        if self.current is None:
+            return
+        p = json.loads(json.dumps(self.data["products"][self.current]))
+        p["name"] = p.get("name", "") + " (copy)"
+        p["id"] = ""
+        self.data["products"].insert(self.current + 1, p)
+        self.refresh_list()
+        self.select(self.current + 1)
+        self.mark_dirty()
+
+    def delete_product(self):
+        if self.current is None:
+            return
+        p = self.data["products"][self.current]
+        if not messagebox.askyesno("Delete item", f"Delete \"{p.get('name')}\"?\n\n"
+                                   "Tip: tick \"Hidden\" instead if you might sell it again."):
+            return
+        del self.data["products"][self.current]
+        self.current = None
+        self.refresh_list()
+        if self.data["products"]:
+            self.select(0)
+        else:
+            self.show_form(False)
+        self.mark_dirty()
+
+    def move(self, d):
+        i = self.current
+        if i is None:
+            return
+        j = i + d
+        items = self.data["products"]
+        if 0 <= j < len(items):
+            items[i], items[j] = items[j], items[i]
+            self.refresh_list()
+            self.select(j)
+            self.mark_dirty()
+
+    # ---------- photos ----------
+    def refresh_photos(self, select=0):
+        self.photo_list.delete(0, "end")
+        imgs = self.data["products"][self.current].get("images", []) if self.current is not None else []
+        for k, path in enumerate(imgs):
+            self.photo_list.insert("end", ("★ " if k == 0 else "    ") + os.path.basename(path))
+        if imgs:
+            self.photo_list.selection_set(min(select, len(imgs) - 1))
+        self.show_thumb()
+
+    def show_thumb(self):
+        self.thumb_lbl.config(image="", text="")
+        self.thumb = None
+        if not HAVE_PIL or self.current is None:
+            return
+        sel = self.photo_list.curselection()
+        imgs = self.data["products"][self.current].get("images", [])
+        if not sel or sel[0] >= len(imgs):
+            return
+        path = os.path.join(SITE_DIR, imgs[sel[0]])
+        try:
+            im = Image.open(path)
+            im.thumbnail((110, 110))
+            self.thumb = ImageTk.PhotoImage(im)
+            self.thumb_lbl.config(image=self.thumb)
+        except Exception:
+            self.thumb_lbl.config(text="(no preview)")
+
+    def add_photos(self):
+        if self.current is None:
+            return
+        files = filedialog.askopenfilenames(
+            title="Choose photos",
+            filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.gif *.svg"), ("All files", "*.*")])
+        if not files:
+            return
+        os.makedirs(IMAGE_DIR, exist_ok=True)
+        p = self.data["products"][self.current]
+        base = slugify(p.get("name"))
+        for src in files:
+            try:
+                rel = self.import_photo(src, base)
+                p.setdefault("images", []).append(rel)
+            except Exception as e:
+                messagebox.showerror("Photo", f"Couldn't add {os.path.basename(src)}:\n{e}")
+        self.refresh_photos(len(p["images"]) - 1)
+        self.mark_dirty()
+
+    def import_photo(self, src, base):
+        ext = os.path.splitext(src)[1].lower()
+        n = 1
+        while True:
+            name = f"{base}-{n}"
+            if not any(os.path.exists(os.path.join(IMAGE_DIR, name + e))
+                       for e in (".jpg", ".png", ".webp", ".gif", ".svg", ext)):
+                break
+            n += 1
+
+        if HAVE_PIL and ext in (".jpg", ".jpeg", ".png", ".webp"):
+            im = Image.open(src)
+            im = ImageOps.exif_transpose(im)  # fix sideways phone photos
+            im.thumbnail((MAX_PHOTO_SIZE, MAX_PHOTO_SIZE))
+            if im.mode in ("RGBA", "LA", "P") and ext == ".png":
+                out = name + ".png"
+                im.save(os.path.join(IMAGE_DIR, out), optimize=True)
+            else:
+                out = name + ".jpg"
+                im.convert("RGB").save(os.path.join(IMAGE_DIR, out), quality=85, optimize=True)
+        else:
+            out = name + (".jpg" if ext == ".jpeg" else ext)
+            shutil.copy2(src, os.path.join(IMAGE_DIR, out))
+        return "images/" + out
+
+    def photo_to_front(self):
+        sel = self.photo_list.curselection()
+        if self.current is None or not sel:
+            return
+        imgs = self.data["products"][self.current]["images"]
+        imgs.insert(0, imgs.pop(sel[0]))
+        self.refresh_photos(0)
+        self.mark_dirty()
+
+    def remove_photo(self):
+        sel = self.photo_list.curselection()
+        if self.current is None or not sel:
+            return
+        imgs = self.data["products"][self.current]["images"]
+        imgs.pop(sel[0])
+        self.refresh_photos(sel[0])
+        self.mark_dirty()
+
+    # ---------- save / preview / publish ----------
+    def save(self):
+        # Give every item a stable web id (used in shareable links like #item-spiral-vase)
+        used = set()
+        for p in self.data["products"]:
+            pid = p.get("id") or slugify(p.get("name"))
+            base, n = pid, 2
+            while pid in used:
+                pid, n = f"{base}-{n}", n + 1
+            p["id"] = pid
+            used.add(pid)
+
+        tmp = DATA_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.replace(tmp, DATA_FILE)
+        self.dirty = False
+        self.title("Store Editor")
+        self.status.config(text="✓ Saved " + datetime.now().strftime("%I:%M %p").lstrip("0"))
+        return True
+
+    def preview(self):
+        self.save()
+        port = start_preview_server()
+        webbrowser.open(f"http://127.0.0.1:{port}/")
+        self.status.config(text="✓ Saved — preview opened in your browser")
+
+    def publish(self):
+        self.save()
+        if not os.path.isdir(os.path.join(SITE_DIR, ".git")) or not git("remote", "get-url", "origin")[0]:
+            if not self.setup_github():
+                return
+        ok, email = git("config", "user.email")
+        if not ok or not email:
+            if not self.setup_identity():
+                return
+        PublishWindow(self)
+
+    def setup_github(self):
+        url = simpledialog.askstring(
+            "Connect to GitHub",
+            "First time only: paste the address of your GitHub repository.\n\n"
+            "It looks like:\n   https://github.com/YOUR-NAME/YOUR-REPO.git\n\n"
+            "(See HOW-TO.md if you haven't made one yet.)",
+            parent=self)
+        if not url:
+            return False
+        url = url.strip()
+        if not url.endswith(".git") and "github.com" in url:
+            url = url.rstrip("/") + ".git"
+        if not os.path.isdir(os.path.join(SITE_DIR, ".git")):
+            ok, out = git("init", "-b", "main")
+            if not ok:
+                messagebox.showerror("Git", out)
+                return False
+        git("remote", "remove", "origin")
+        ok, out = git("remote", "add", "origin", url)
+        if not ok:
+            messagebox.showerror("Git", out)
+            return False
+        return True
+
+    def setup_identity(self):
+        name = simpledialog.askstring("Your name", "Git needs a name to label your updates\n(anything you like, e.g. your GitHub username):", parent=self)
+        if not name:
+            return False
+        email = simpledialog.askstring("Your email", "And the email you use for GitHub:", parent=self)
+        if not email:
+            return False
+        git("config", "user.name", name.strip())
+        git("config", "user.email", email.strip())
+        return True
+
+    def on_close(self):
+        if self.dirty:
+            ans = messagebox.askyesnocancel("Store Editor", "Save your changes before closing?")
+            if ans is None:
+                return
+            if ans:
+                self.save()
+        self.destroy()
+
+
+class PublishWindow(tk.Toplevel):
+    """Shows progress while committing and pushing to GitHub."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.title("Publishing…")
+        self.geometry("620x380")
+        self.transient(app)
+        ttk.Label(self, text="Publishing your store to GitHub", style="Title.TLabel").pack(anchor="w", padx=14, pady=(14, 4))
+        ttk.Label(self, text="If a GitHub sign-in window pops up, sign in — you only need to do that once.",
+                  style="Muted.TLabel").pack(anchor="w", padx=14)
+        self.log = tk.Text(self, height=12, font=("Consolas", 9), relief="solid", borderwidth=1)
+        self.log.pack(fill="both", expand=True, padx=14, pady=10)
+        self.close_btn = ttk.Button(self, text="Close", command=self.destroy, state="disabled")
+        self.close_btn.pack(pady=(0, 12))
+        self.messages = queue.Queue()  # worker thread -> window (tkinter isn't thread-safe)
+        threading.Thread(target=self.run, daemon=True).start()
+        self.poll()
+
+    def poll(self):
+        try:
+            while True:
+                kind, text = self.messages.get_nowait()
+                self.log.insert("end", text + "\n")
+                self.log.see("end")
+                if kind != "line":
+                    self.title("Published!" if kind == "ok" else "Publish failed")
+                    self.close_btn.config(state="normal")
+                    return
+        except queue.Empty:
+            pass
+        self.after(100, self.poll)
+
+    def write(self, text):
+        self.messages.put(("line", text))
+
+    def finish(self, ok, msg):
+        self.messages.put(("ok" if ok else "fail", "\n" + msg))
+
+    def run(self):
+        self.write("Collecting changes…")
+        git("add", "-A")
+        ok, out = git("status", "--porcelain")
+        if out.strip():
+            stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+            ok, out = git("commit", "-m", f"Store update {stamp}")
+            self.write(out.splitlines()[0] if out else "")
+            if not ok:
+                return self.finish(False, "✗ Couldn't save the update:\n" + out)
+        else:
+            self.write("No new changes since last publish — pushing anyway in case the last one didn't go through.")
+
+        self.write("Uploading to GitHub…")
+        ok, out = git("push", "-u", "origin", "main")
+        if not ok and ("rejected" in out or "fetch first" in out):
+            # The GitHub repo has files we don't have (e.g. a README made on github.com). Merge them in.
+            self.write("GitHub has some files this computer doesn't — merging them in…")
+            ok2, out2 = git("pull", "--no-rebase", "--no-edit", "--allow-unrelated-histories",
+                            "-X", "ours", "origin", "main")
+            self.write(out2)
+            if ok2:
+                ok, out = git("push", "-u", "origin", "main")
+        self.write(out)
+        if ok:
+            url = self.site_url()
+            self.finish(True, "✓ Done! Your website updates in about a minute."
+                        + (f"\n\n   {url}" if url else ""))
+        else:
+            hint = ""
+            if "Authentication" in out or "could not read Username" in out or "403" in out:
+                hint = "\n\nGitHub sign-in failed. Try Publish again and sign in when the window appears."
+            elif "not found" in out.lower():
+                hint = "\n\nThe repository address looks wrong. Check it on github.com."
+            self.finish(False, "✗ Upload failed." + hint)
+
+    def site_url(self):
+        ok, url = git("remote", "get-url", "origin")
+        m = re.search(r"github\.com[/:]([^/]+)/([^/]+?)(?:\.git)?$", url.strip()) if ok else None
+        if not m:
+            return ""
+        user, repo = m.group(1), m.group(2)
+        if repo.lower() == f"{user.lower()}.github.io":
+            return f"https://{user.lower()}.github.io/"
+        return f"https://{user.lower()}.github.io/{repo}/"
+
+
+if __name__ == "__main__":
+    app = StoreEditor()
+    if app.winfo_exists():
+        app.mainloop()

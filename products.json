@@ -1,0 +1,103 @@
+{
+  "store": {
+    "name": "My 3D Print Shop",
+    "tagline": "Handmade 3D printed decor, gadgets and gifts, printed to order.",
+    "about": "Every item in this shop is designed and printed by me, one layer at a time.\n\nMost items are printed to order, so please allow a few days before shipping. Custom colors are usually possible — just ask!",
+    "contact_email": "you@example.com",
+    "currency_symbol": "$",
+    "currency_code": "USD",
+    "paypal_me": "",
+    "links": [
+      {
+        "label": "Instagram",
+        "url": ""
+      },
+      {
+        "label": "Etsy",
+        "url": ""
+      }
+    ],
+    "accounts_enabled": true,
+    "firebase": {
+      "apiKey": "AIzaSyB_80EByNY-aPSi6HWIHyp7fbt0PadRP6Q",
+      "authDomain": "hunter-3dprints.firebaseapp.com",
+      "projectId": "hunter-3dprints",
+      "appId": "1:546212704122:web:9d12c29f9e56753bafb0c3",
+      "owner_uid": "iNqkU6FjuqbFld3eneR6OjYDQNh1"
+    }
+  },
+  "products": [
+    {
+      "id": "spiral-vase",
+      "name": "Spiral Vase",
+      "price": 24.0,
+      "category": "Home Decor",
+      "description": "A twisting vase printed in a single continuous spiral. Watertight with the included liner.\n\nAbout 20 cm tall.",
+      "images": [
+        "images/sample-vase.svg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "Sunset Orange",
+        "Matte Black",
+        "Marble White"
+      ],
+      "buy_link": "",
+      "in_stock": true,
+      "featured": true,
+      "hidden": false
+    },
+    {
+      "id": "articulated-dragon",
+      "name": "Articulated Dragon",
+      "price": 18.5,
+      "category": "Toys",
+      "description": "Fully poseable dragon that prints in one piece. Every joint moves.\n\nAbout 30 cm long from nose to tail.",
+      "images": [
+        "images/sample-dragon.svg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "Forest Green",
+        "Silk Gold",
+        "Rainbow"
+      ],
+      "buy_link": "",
+      "in_stock": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "mini-planter",
+      "name": "Mini Planter",
+      "price": 12.0,
+      "category": "Home Decor",
+      "description": "Small planter with a drainage hole and matching saucer. Great for succulents.",
+      "images": [
+        "images/sample-planter.svg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "in_stock": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "desk-organizer",
+      "name": "Desk Organizer",
+      "price": 15.0,
+      "category": "Office",
+      "description": "Three-slot organizer for pens, cables and small tools.",
+      "images": [
+        "images/sample-organizer.svg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "in_stock": true,
+      "featured": false,
+      "hidden": false
+    }
+  ]
+}

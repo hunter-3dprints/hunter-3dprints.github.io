@@ -1,0 +1,7 @@
+# Editor program + build files (stay on your computer, not on the website)
+*.exe
+build/
+dist/
+*.spec
+__pycache__/
+products.json.tmp

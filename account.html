@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My account</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧊</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="index.html" class="brand" id="brand">3D Print Shop</a>
+      <nav class="nav">
+        <a href="index.html#shop">← Back to shop</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap account">
+    <p id="loading" class="note" style="text-align:center">Loading…</p>
+    <p id="off" class="note" style="text-align:center" hidden>Accounts aren't switched on for this store.</p>
+
+    <!-- Signed out -->
+    <section id="auth" class="auth-card" hidden>
+      <div class="tabs">
+        <button class="chip active" data-tab="signin">Sign in</button>
+        <button class="chip" data-tab="signup">Create account</button>
+      </div>
+      <form id="auth-form">
+        <label class="field" id="name-field" hidden><span>Your name</span><input id="a-name" autocomplete="name"></label>
+        <label class="field"><span>Email</span><input id="a-email" type="email" required autocomplete="email"></label>
+        <label class="field" id="pw-field"><span>Password</span><input id="a-password" type="password" minlength="6" required autocomplete="current-password"></label>
+        <p id="a-error" class="error" hidden></p>
+        <p id="a-ok" class="success" hidden></p>
+        <button class="btn btn-primary btn-block" id="a-submit" type="submit">Sign in</button>
+      </form>
+      <p class="note" style="text-align:center"><a href="#" id="forgot">Forgot your password?</a></p>
+    </section>
+
+    <!-- Signed in -->
+    <section id="me" hidden>
+      <div class="account-head">
+        <div>
+          <h1 style="margin:0">My account</h1>
+          <p class="note" id="me-email" style="margin:4px 0 0"></p>
+        </div>
+        <button class="btn btn-outline" id="signout">Sign out</button>
+      </div>
+
+      <h2 style="margin-top:32px">My orders</h2>
+      <div id="orders"></div>
+      <p id="no-orders" class="note" hidden>No orders yet. <a href="index.html#shop">Browse the shop</a></p>
+
+      <form class="panel" id="profile">
+        <h3>Shipping details</h3>
+        <p class="note" style="margin-top:-6px">Saved for faster checkout.</p>
+        <label class="field"><span>Full name</span><input id="p-name" autocomplete="name"></label>
+        <label class="field"><span>Shipping address</span><textarea id="p-address" rows="4" autocomplete="street-address"></textarea></label>
+        <button class="btn btn-outline" type="submit">Save</button>
+        <span id="p-saved" class="note" hidden>✓ Saved</span>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="account.js"></script>
+</body>
+</html>

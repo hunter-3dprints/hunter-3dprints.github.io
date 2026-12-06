@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Print Shop</title>
+  <meta name="description" content="Handmade 3D printed objects.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧊</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="#" class="brand" id="brand">3D Print Shop</a>
+      <nav class="nav">
+        <a href="#shop">Shop</a>
+        <a href="#about">About</a>
+        <a href="#contact">Contact</a>
+        <a href="account.html" id="nav-account" hidden>Sign in</a>
+        <button id="cart-btn" class="cart-btn" hidden>Cart <span id="cart-count">0</span></button>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="wrap">
+      <h1 id="hero-title">3D Print Shop</h1>
+      <p id="hero-tagline" class="tagline"></p>
+      <a href="#shop" class="btn btn-primary">Browse the shop</a>
+    </div>
+  </section>
+
+  <main id="shop" class="wrap">
+    <div class="toolbar">
+      <div class="filters" id="filters" role="tablist" aria-label="Categories"></div>
+      <input type="search" id="search" placeholder="Search items…" aria-label="Search items">
+    </div>
+    <div id="grid" class="grid" aria-live="polite"></div>
+    <p id="empty" class="empty" hidden>No items match your search.</p>
+  </main>
+
+  <section id="about" class="section">
+    <div class="wrap narrow">
+      <h2>About</h2>
+      <div id="about-text"></div>
+    </div>
+  </section>
+
+  <section id="contact" class="section alt">
+    <div class="wrap narrow">
+      <h2>Contact</h2>
+      <p>Questions, custom orders or a color you don't see listed? Get in touch.</p>
+      <p><a id="contact-email" class="btn btn-outline" href="#">Email me</a></p>
+      <div id="links" class="links"></div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span id="footer-text"></span>
+    </div>
+  </footer>
+
+  <!-- Product detail popup -->
+  <dialog id="modal" class="modal">
+    <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+    <div class="modal-body">
+      <div class="gallery">
+        <img id="m-img" src="" alt="">
+        <div id="m-thumbs" class="thumbs"></div>
+      </div>
+      <div class="details">
+        <p id="m-category" class="category"></p>
+        <h2 id="m-name"></h2>
+        <p id="m-price" class="price"></p>
+        <div id="m-desc" class="desc"></div>
+        <label id="m-options-wrap" class="options" hidden>
+          <span>Option</span>
+          <select id="m-options"></select>
+        </label>
+        <a id="m-buy" class="btn btn-primary btn-block" href="#" target="_blank" rel="noopener">Buy</a>
+        <p id="m-note" class="note"></p>
+        <p class="note"><a id="m-alt" href="#" hidden>or order by email instead</a></p>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Cart + checkout (only used when online orders are on) -->
+  <dialog id="cart" class="modal cart-modal">
+    <button class="modal-close" id="cart-close" aria-label="Close">&times;</button>
+    <div class="cart-body">
+      <div id="cart-view">
+        <h2>Your cart</h2>
+        <div id="cart-items"></div>
+        <p id="cart-empty" class="note">Your cart is empty.</p>
+        <div id="cart-footer">
+          <p class="cart-total">Subtotal: <span id="cart-subtotal"></span></p>
+          <p class="note">Nothing is charged yet. I'll review your order, then you'll get a payment link in your account once it's approved.</p>
+          <button id="cart-checkout" class="btn btn-primary btn-block">Continue to checkout</button>
+        </div>
+      </div>
+
+      <form id="checkout-view" hidden>
+        <h2>Checkout</h2>
+        <p class="note" id="checkout-who"></p>
+        <label class="field"><span>Full name</span><input id="co-name" required autocomplete="name"></label>
+        <label class="field"><span>Shipping address</span><textarea id="co-address" rows="4" required autocomplete="street-address" placeholder="Street&#10;City, State ZIP&#10;Country"></textarea></label>
+        <label class="field"><span>Notes for the seller <em>(optional)</em></span><textarea id="co-notes" rows="2" placeholder="Custom colors, deadlines, questions…"></textarea></label>
+        <p class="cart-total">Subtotal: <span id="co-subtotal"></span></p>
+        <p class="note">Shipping (if any) is added when your order is approved. You pay only after approval.</p>
+        <p id="co-error" class="error" hidden></p>
+        <button type="submit" id="co-submit" class="btn btn-primary btn-block">Send order request</button>
+        <p class="note"><a href="#" id="co-back">← Back to cart</a></p>
+      </form>
+
+      <div id="done-view" hidden>
+        <h2>Order request sent! 🎉</h2>
+        <p>Your order number is <b id="done-code"></b>.</p>
+        <p>I'll review it soon. Once it's approved, a payment button appears on your account page.</p>
+        <a href="account.html" class="btn btn-primary btn-block">View my orders</a>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="store.js"></script>
+</body>
+</html>
