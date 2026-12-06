@@ -28,26 +28,6 @@
   },
   "products": [
     {
-      "id": "spiral-vase",
-      "name": "Spiral Vase",
-      "price": 24.0,
-      "category": "Home Decor",
-      "description": "A twisting vase printed in a single continuous spiral. Watertight with the included liner.\n\nAbout 20 cm tall.",
-      "images": [
-        "images/sample-vase.svg"
-      ],
-      "options_label": "Color",
-      "options": [
-        "Sunset Orange",
-        "Matte Black",
-        "Marble White"
-      ],
-      "buy_link": "",
-      "in_stock": false,
-      "featured": false,
-      "hidden": false
-    },
-    {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
       "price": 5.0,
@@ -67,7 +47,27 @@
       ],
       "buy_link": "paypal.me/hunter1021",
       "in_stock": true,
-      "featured": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "spiral-vase",
+      "name": "Spiral Vase",
+      "price": 24.0,
+      "category": "Home Decor",
+      "description": "A twisting vase printed in a single continuous spiral. Watertight with the included liner.\n\nAbout 20 cm tall.",
+      "images": [
+        "images/sample-vase.svg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "Sunset Orange",
+        "Matte Black",
+        "Marble White"
+      ],
+      "buy_link": "",
+      "in_stock": false,
+      "featured": false,
       "hidden": false
     },
     {
