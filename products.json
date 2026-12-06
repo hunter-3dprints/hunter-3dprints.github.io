@@ -1,12 +1,12 @@
 {
   "store": {
-    "name": "My 3D Print Shop",
-    "tagline": "Handmade 3D printed decor, gadgets and gifts, printed to order.",
+    "name": "Hunter's 3D Printing Shop",
+    "tagline": "3D printed decor, gadgets and gifts to order.",
     "about": "Every item in this shop is designed and printed by me, one layer at a time.\n\nMost items are printed to order, so please allow a few days before shipping. Custom colors are usually possible — just ask!",
-    "contact_email": "you@example.com",
+    "contact_email": "hunter.3dprints@yahoo.com",
     "currency_symbol": "$",
     "currency_code": "USD",
-    "paypal_me": "",
+    "paypal_me": "paypal.me/hunter1021",
     "links": [
       {
         "label": "Instagram",
