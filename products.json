@@ -43,6 +43,22 @@
         "Marble White"
       ],
       "buy_link": "",
+      "in_stock": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "can-tab-lifter",
+      "name": "Can Tab Lifter",
+      "price": 5.0,
+      "category": "Accessories",
+      "description": "long nails, or no nails? NO PROBLEM GET YOU A TAB LIFTER",
+      "images": [
+        "images/can-tab-lifter-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "paypal.me/hunter1021",
       "in_stock": true,
       "featured": true,
       "hidden": false
@@ -63,7 +79,7 @@
         "Rainbow"
       ],
       "buy_link": "",
-      "in_stock": true,
+      "in_stock": false,
       "featured": false,
       "hidden": false
     },
@@ -79,7 +95,7 @@
       "options_label": "Color",
       "options": [],
       "buy_link": "",
-      "in_stock": true,
+      "in_stock": false,
       "featured": false,
       "hidden": false
     },
@@ -95,7 +111,7 @@
       "options_label": "Color",
       "options": [],
       "buy_link": "",
-      "in_stock": true,
+      "in_stock": false,
       "featured": false,
       "hidden": false
     }
