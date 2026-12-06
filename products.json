@@ -63,7 +63,7 @@
         "Rainbow"
       ],
       "buy_link": "",
-      "in_stock": true,
+      "in_stock": false,
       "featured": false,
       "hidden": false
     },
@@ -95,7 +95,7 @@
       "options_label": "Color",
       "options": [],
       "buy_link": "",
-      "in_stock": true,
+      "in_stock": false,
       "featured": false,
       "hidden": false
     }
