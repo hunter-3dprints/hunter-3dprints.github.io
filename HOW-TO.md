@@ -54,6 +54,8 @@ The `.exe` never gets uploaded to your website (`.gitignore` leaves it out).
 3. Click **👀 Preview in browser** to check it (optional)
 4. Click **🚀 Publish to website**. The live site updates within a minute or two.
 
+Not sure if you've published something yet? Open the **Unpublished** tab. It lists everything that's different from your live website: new, changed or deleted items (with what changed, like "price: 5.00 → 7.50"), store settings, timelapses, and new photos or files. The tab's name shows how many changes are waiting, e.g. **Unpublished (3)**. After a successful publish it says "Everything is published".
+
 ### Item fields
 - **Name / Price / Category**: Categories become filter buttons on the site. Pick an existing one from the dropdown or type a new one.
 - **Subcategory** (optional): e.g. Category `Accessories`, Subcategory `Keychains`. When a visitor picks a category, a second row of buttons appears with its subcategories. The dropdown suggests subcategories you've already used in that category.

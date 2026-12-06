@@ -155,6 +155,7 @@ def git(*args):
     try:
         r = subprocess.run(
             ["git", *args], cwd=SITE_DIR, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
             env=env, creationflags=flags, timeout=300,
         )
     except FileNotFoundError:
@@ -1241,7 +1242,221 @@ class SetupDialog(tk.Toplevel):
 # ---------------------------------------------------------------------------
 # The app
 # ---------------------------------------------------------------------------
-class StoreEditor(OrdersMixin, TimelapseMixin, tk.Tk):
+ITEM_FIELDS = {
+    "name": "name", "price": "price", "category": "category", "subcategory": "subcategory",
+    "description": "description", "images": "photos", "options_label": "options label",
+    "options": "options", "buy_link": "payment link", "in_stock": "in stock",
+    "featured": "featured", "hidden": "hidden",
+}
+TL_FIELDS = {
+    "title": "title", "description": "description", "video": "video file",
+    "youtube": "YouTube link", "product": "linked item", "hidden": "hidden",
+}
+STORE_FIELDS = {
+    "name": "shop name", "tagline": "tagline", "about": "about text", "contact_email": "contact email",
+    "currency_symbol": "currency symbol", "currency_code": "currency code", "paypal_me": "PayPal.me",
+    "links": "links", "accounts_enabled": "online orders", "firebase": "Firebase setup",
+    "logo": "logo", "icon": "small logo",
+}
+
+
+def _short(v, n=40):
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, (list, dict)):
+        return f"{len(v)} item(s)" if isinstance(v, list) else "…"
+    s = " ".join(str(v if v is not None else "").split())
+    return (s[: n - 1] + "…") if len(s) > n else (s or "(empty)")
+
+
+def _money(x):
+    try:
+        return f"{float(x):.2f}"
+    except (TypeError, ValueError):
+        return _short(x, 12)
+
+
+def _field_changes(old, new, labels):
+    """Returns a readable list like ['price $5 → $6', 'description']."""
+    out = []
+    for key in list(labels) + [k for k in {**old, **new} if k not in labels and k != "id"]:
+        a, b = old.get(key), new.get(key)
+        if (a or None) == (b or None) or a == b:
+            continue
+        label = labels.get(key, key)
+        if key == "price":
+            out.append(f"price: {_money(a)} → {_money(b)}")
+            continue
+        if key in ("description", "about", "firebase", "options", "links", "images"):
+            if key == "images":
+                d = len(b or []) - len(a or [])
+                label += f" ({'+' if d > 0 else ''}{d})" if d else " (changed)"
+            out.append(label)
+        else:
+            out.append(f"{label}: {_short(a, 24)} → {_short(b, 24)}")
+    return out
+
+
+class ChangesMixin:
+    """The 'Unpublished changes' tab: what's different from the live website."""
+
+    def _build_changes_tab(self):
+        f = self.changes_tab
+        top = ttk.Frame(f)
+        top.pack(fill="x")
+        ttk.Label(top, text="Not on the website yet", style="Title.TLabel").pack(side="left")
+        ttk.Button(top, text="↻ Refresh", command=self.refresh_changes).pack(side="right")
+        ttk.Button(top, text="🚀 Publish these", command=self.publish).pack(side="right", padx=6)
+        self.changes_summary = ttk.Label(f, text="", style="Muted.TLabel", wraplength=620, justify="left")
+        self.changes_summary.pack(anchor="w", pady=(4, 8))
+
+        wrap = ttk.Frame(f)
+        wrap.pack(fill="both", expand=True)
+        self.changes_tree = ttk.Treeview(wrap, columns=("detail",), show="tree headings", selectmode="none")
+        self.changes_tree.heading("#0", text="Change")
+        self.changes_tree.heading("detail", text="Details")
+        self.changes_tree.column("#0", width=260)
+        self.changes_tree.column("detail", width=380)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.changes_tree.yview)
+        self.changes_tree.configure(yscrollcommand=sb.set)
+        self.changes_tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+
+        self.tabs.bind("<<NotebookTabChanged>>", self._on_tab_changed, add="+")
+
+    def _on_tab_changed(self, _e=None):
+        try:
+            if self.tabs.select() == str(self.changes_tab):
+                self.refresh_changes()
+        except tk.TclError:
+            pass
+
+    def _published_ref(self):
+        """The last version that made it to GitHub, or None if nothing has been published."""
+        for ref in ("origin/main", "@{u}"):
+            if git("rev-parse", "--verify", "--quiet", ref)[0]:
+                return ref
+        return None
+
+    def collect_changes(self):
+        """Returns (groups, note). groups = [(group_title, [(what, detail), ...]), ...]"""
+        if not os.path.isdir(os.path.join(SITE_DIR, ".git")):
+            return [], "This folder isn't connected to GitHub yet — click Publish to set that up."
+        ref = self._published_ref()
+        if ref is None:
+            return [], "Nothing has been published yet — your whole store will be uploaded the first time you click Publish."
+
+        ok, txt = git("show", f"{ref}:products.json")
+        try:
+            live = json.loads(txt) if ok else {}
+        except ValueError:
+            live = {}
+        cur = self.data
+        groups = []
+
+        # ----- items -----
+        def key(p):
+            return p.get("id") or slugify(p.get("name"))
+        old_items = {key(p): p for p in live.get("products", [])}
+        new_items = {key(p): p for p in cur.get("products", [])}
+        rows = []
+        for k, p in new_items.items():
+            if k not in old_items:
+                rows.append(("➕ New item: " + p.get("name", "?"), _money(p.get("price")) if p.get("price") not in (None, "") else ""))
+            else:
+                ch = _field_changes(old_items[k], p, ITEM_FIELDS)
+                if ch:
+                    rows.append(("✏️ Changed: " + p.get("name", "?"), ", ".join(ch)))
+        for k, p in old_items.items():
+            if k not in new_items:
+                rows.append(("🗑 Deleted item: " + p.get("name", "?"), ""))
+        same = [k for k in new_items if k in old_items]
+        if [k for k in old_items if k in new_items] != same:
+            rows.append(("↕ Item order changed", ""))
+        if rows:
+            groups.append(("Items", rows))
+
+        # ----- store settings -----
+        ch = _field_changes(live.get("store", {}), cur.get("store", {}), STORE_FIELDS)
+        if ch:
+            groups.append(("Store settings", [("✏️ " + c.split(":")[0].capitalize(), c.split(":", 1)[1].strip() if ":" in c else "")
+                                              for c in ch]))
+
+        # ----- timelapses -----
+        def tkey(t):
+            return t.get("video") or t.get("youtube") or t.get("title", "")
+        old_tl = {tkey(t): t for t in live.get("timelapses", [])}
+        new_tl = {tkey(t): t for t in cur.get("timelapses", [])}
+        rows = []
+        for k, t in new_tl.items():
+            if k not in old_tl:
+                rows.append(("➕ New timelapse: " + (t.get("title") or "untitled"), ""))
+            else:
+                ch = _field_changes(old_tl[k], t, TL_FIELDS)
+                if ch:
+                    rows.append(("✏️ Changed: " + (t.get("title") or "untitled"), ", ".join(ch)))
+        for k, t in old_tl.items():
+            if k not in new_tl:
+                rows.append(("🗑 Removed timelapse: " + (t.get("title") or "untitled"), ""))
+        if rows:
+            groups.append(("Timelapses", rows))
+
+        # ----- files (photos, videos, website code) -----
+        files = {}
+        ok, out = git("diff", "--name-status", "--no-renames", ref)
+        for line in out.splitlines() if ok else []:
+            parts = line.split("\t")
+            if len(parts) == 2:
+                files[parts[1]] = parts[0][:1]
+        ok, out = git("ls-files", "--others", "--exclude-standard")
+        for name in out.splitlines() if ok else []:
+            files[name] = "A"
+        rows = []
+        verbs = {"A": "Added", "M": "Updated", "D": "Removed"}
+        for name in sorted(files):
+            if name in ("products.json",):
+                continue
+            low = name.lower()
+            if low.startswith("images/"):
+                kind = "photo / logo"
+            elif low.startswith("videos/"):
+                kind = "video"
+            elif low.endswith((".html", ".css", ".js")):
+                kind = "website page / code"
+            elif low.endswith((".pyw", ".py", ".md")):
+                kind = "editor / guide file"
+            else:
+                kind = "file"
+            rows.append((f"{verbs.get(files[name], 'Changed')} {kind}", name))
+        if rows:
+            groups.append(("Files", rows))
+
+        note = "Includes edits you haven't saved yet — Publish saves them first." if self.dirty else ""
+        return groups, note
+
+    def refresh_changes(self):
+        try:
+            groups, note = self.collect_changes()
+        except Exception as e:  # never let this tab break the editor
+            groups, note = [], f"Couldn't check for changes: {e}"
+        t = self.changes_tree
+        t.delete(*t.get_children())
+        total = sum(len(r) for _, r in groups)
+        for title, rows in groups:
+            g = t.insert("", "end", text=f"{title}  ({len(rows)})", open=True)
+            for what, detail in rows:
+                t.insert(g, "end", text=what, values=(detail,))
+        if total:
+            msg = f"{total} change{'s' if total != 1 else ''} waiting to go live. Click Publish to upload them."
+        elif note:
+            msg = ""
+        else:
+            msg = "✓ Everything is published — the website matches what you have here."
+        self.changes_summary.config(text="  ".join(x for x in (msg, note) if x))
+        self.tabs.tab(self.changes_tab, text=f"  Unpublished ({total})  " if total else "  Unpublished  ")
+
+
+class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Store Editor")
@@ -1343,10 +1558,14 @@ class StoreEditor(OrdersMixin, TimelapseMixin, tk.Tk):
         self.tabs.add(self.tl_tab, text="  Timelapses  ")
         self.orders_tab = ttk.Frame(self.tabs, padding=14)
         self.tabs.add(self.orders_tab, text="  Orders  ")
+        self.changes_tab = ttk.Frame(self.tabs, padding=14)
+        self.tabs.add(self.changes_tab, text="  Unpublished  ")
         self._build_item_form()
         self._build_store_form()
         self._build_timelapse_tab()
         self._build_orders_tab()
+        self._build_changes_tab()
+        self.after(300, self.refresh_changes)
 
     def _build_item_form(self):
         f = self.item_tab
@@ -1870,6 +2089,7 @@ class StoreEditor(OrdersMixin, TimelapseMixin, tk.Tk):
         self.dirty = False
         self.title("Store Editor")
         self.status.config(text="✓ Saved " + datetime.now().strftime("%I:%M %p").lstrip("0"))
+        self.refresh_changes()
         return True
 
     def preview(self):
@@ -1962,6 +2182,10 @@ class PublishWindow(tk.Toplevel):
                 if kind != "line":
                     self.title("Published!" if kind == "ok" else "Publish failed")
                     self.close_btn.config(state="normal")
+                    try:
+                        self.master.refresh_changes()
+                    except Exception:
+                        pass
                     return
         except queue.Empty:
             pass
