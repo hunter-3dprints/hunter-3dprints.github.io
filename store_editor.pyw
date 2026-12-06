@@ -44,6 +44,7 @@ NEW_PRODUCT = {
     "name": "New item",
     "price": 0.0,
     "category": "",
+    "subcategory": "",
     "description": "",
     "images": [],
     "options_label": "Color",
@@ -67,10 +68,52 @@ def load_data():
         data = json.load(f)
     data.setdefault("store", {})
     data.setdefault("products", [])
+    data.setdefault("timelapses", [])
     for p in data["products"]:
         for k, v in NEW_PRODUCT.items():
             p.setdefault(k, list(v) if isinstance(v, list) else v)
     return data
+
+
+# ---------------------------------------------------------------------------
+# Logos
+# ---------------------------------------------------------------------------
+def prepare_logo(src, dest, max_size):
+    """Saves a logo as a PNG with a see-through background (white backgrounds are removed)."""
+    im = ImageOps.exif_transpose(Image.open(src)).convert("RGBA")
+    w, h = im.size
+    corners = [im.getpixel(p) for p in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1))]
+    white_bg = all(a > 250 and min(r, g, b) > 235 for r, g, b, a in corners)
+    if white_bg:
+        px = list(im.getdata())
+        grayscale = all(max(r, g, b) - min(r, g, b) < 24 for r, g, b, a in px[::max(1, len(px) // 5000)])
+        if grayscale:
+            # one-color logo: darkness becomes opacity, so edges stay smooth
+            lum = im.convert("L")
+            alpha = lum.point(lambda v: 255 - v)
+            im = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            im.putalpha(alpha)
+            im = Image.composite(Image.new("RGBA", im.size, (0, 0, 0, 255)), im, alpha)
+        else:
+            im.putdata([(r, g, b, 0) if min(r, g, b) > 240 else (r, g, b, a) for r, g, b, a in px])
+    box = im.getbbox()
+    if box:
+        im = im.crop(box)
+    im.thumbnail((max_size, max_size))
+    im.save(dest, optimize=True)
+    return im
+
+
+def make_favicon(icon_img, dest):
+    """Icon centered on a white rounded square, so it shows on light and dark browser tabs."""
+    size, pad = 128, 14
+    from PIL import ImageDraw
+    bg = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(bg).rounded_rectangle((0, 0, size - 1, size - 1), 26, fill=(255, 255, 255, 255))
+    ic = icon_img.copy()
+    ic.thumbnail((size - 2 * pad, size - 2 * pad))
+    bg.alpha_composite(ic, ((size - ic.width) // 2, (size - ic.height) // 2))
+    bg.resize((64, 64), Image.LANCZOS).save(dest, optimize=True)
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +460,281 @@ class Cloud:
 
     def delete_order(self, order_id):
         http_json("DELETE", self._db(f"/orders/{order_id}"), token=self.token())
+
+
+# ---------------------------------------------------------------------------
+# Timelapses tab
+# ---------------------------------------------------------------------------
+VIDEO_DIR = os.path.join(SITE_DIR, "videos")
+VIDEO_HARD_LIMIT_MB = 95   # GitHub refuses files over 100 MB
+VIDEO_WARN_MB = 50
+
+NO_ITEM = "(not linked to an item)"
+
+
+def youtube_id(url):
+    m = re.search(r"(?:youtu\.be/|[?&]v=|/(?:embed|shorts|live)/)([\w-]{11})", url or "")
+    return m.group(1) if m else ""
+
+
+class TimelapseMixin:
+    def _build_timelapse_tab(self):
+        f = self.tl_tab
+        self.data.setdefault("timelapses", [])
+        self.tl_current = None
+        self.tl_loading = False
+
+        left = ttk.Frame(f)
+        left.pack(side="left", fill="y", padx=(0, 14))
+        self.tl_tree = ttk.Treeview(left, columns=("src",), show="tree headings", selectmode="browse", height=14)
+        self.tl_tree.heading("#0", text="Timelapse")
+        self.tl_tree.heading("src", text="Source")
+        self.tl_tree.column("#0", width=150)
+        self.tl_tree.column("src", width=62)
+        self.tl_tree.pack(fill="y", expand=True)
+        self.tl_tree.bind("<<TreeviewSelect>>", self.on_tl_select)
+        b = ttk.Frame(left)
+        b.pack(fill="x", pady=(8, 0))
+        ttk.Button(b, text="➕ New", command=self.tl_add).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(b, text="🗑 Delete", command=self.tl_delete).grid(row=0, column=1, sticky="ew", pady=2)
+        ttk.Button(b, text="▲ Up", command=lambda: self.tl_move(-1)).grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(b, text="▼ Down", command=lambda: self.tl_move(1)).grid(row=1, column=1, sticky="ew", pady=2)
+        b.columnconfigure((0, 1), weight=1)
+
+        self.tl_empty = ttk.Label(f, text="No timelapses yet. Click \"➕ New\" to add one.", style="Muted.TLabel")
+        self.tl_form = ttk.Frame(f)
+        g = self.tl_form
+        g.columnconfigure(1, weight=1)
+
+        self.tv_title = tk.StringVar()
+        self.tv_youtube = tk.StringVar()
+        self.tv_item = tk.StringVar()
+        self.tv_hidden = tk.BooleanVar()
+
+        ttk.Label(g, text="Title").grid(row=0, column=0, sticky="w", pady=5, padx=(0, 12))
+        ttk.Entry(g, textvariable=self.tv_title).grid(row=0, column=1, sticky="ew", pady=5)
+
+        ttk.Label(g, text="Description").grid(row=1, column=0, sticky="nw", pady=5)
+        self.tl_desc = tk.Text(g, height=4, wrap="word", font=("Segoe UI", 10), relief="solid", borderwidth=1, padx=6, pady=4)
+        self.tl_desc.grid(row=1, column=1, sticky="ew", pady=5)
+        self.tl_desc.bind("<<Modified>>", self.on_tl_desc)
+
+        ttk.Label(g, text="Video file").grid(row=2, column=0, sticky="nw", pady=(12, 4))
+        vf = ttk.Frame(g)
+        vf.grid(row=2, column=1, sticky="w", pady=(12, 4))
+        ttk.Button(vf, text="Choose video file…", command=self.tl_choose_video).pack(side="left")
+        ttk.Button(vf, text="Remove", command=self.tl_remove_video).pack(side="left", padx=6)
+        self.tl_file_lbl = ttk.Label(g, text="", style="Muted.TLabel", wraplength=330)
+        self.tl_file_lbl.grid(row=3, column=1, sticky="w")
+        ttk.Label(g, text=f"MP4 works best. Up to {VIDEO_HARD_LIMIT_MB} MB (GitHub's limit).",
+                  style="Muted.TLabel", wraplength=330).grid(row=4, column=1, sticky="w")
+
+        ttk.Label(g, text="or YouTube link").grid(row=5, column=0, sticky="w", pady=(12, 4))
+        ttk.Entry(g, textvariable=self.tv_youtube).grid(row=5, column=1, sticky="ew", pady=(12, 4))
+        ttk.Label(g, text="Best for long or big videos: upload to YouTube (\"Unlisted\" is fine) and paste the link.",
+                  style="Muted.TLabel", wraplength=330).grid(row=6, column=1, sticky="w")
+
+        ttk.Label(g, text="Show with item").grid(row=7, column=0, sticky="w", pady=(12, 4))
+        self.tl_item_box = ttk.Combobox(g, textvariable=self.tv_item, state="readonly", width=34)
+        self.tl_item_box.grid(row=7, column=1, sticky="w", pady=(12, 4))
+        ttk.Label(g, text="Adds a \"▶ Watch it being printed\" button to that item.",
+                  style="Muted.TLabel", wraplength=280).grid(row=8, column=1, sticky="w")
+
+        ttk.Checkbutton(g, text="Hidden (don't show on website)", variable=self.tv_hidden).grid(
+            row=9, column=1, sticky="w", pady=(12, 0))
+
+        for v in (self.tv_title, self.tv_youtube, self.tv_item, self.tv_hidden):
+            v.trace_add("write", lambda *a: self.tl_changed())
+
+        self.tl_refresh()
+        if self.data["timelapses"]:
+            self.tl_select(0)
+        else:
+            self.tl_show_form(False)
+
+    # ----- list -----
+    def tl_source(self, t):
+        if t.get("youtube"):
+            return "YouTube"
+        return "Video" if t.get("video") else "(none)"
+
+    def tl_refresh(self):
+        self.tl_tree.delete(*self.tl_tree.get_children())
+        for i, t in enumerate(self.data["timelapses"]):
+            title = (t.get("title") or "(no title)") + ("  (hidden)" if t.get("hidden") else "")
+            self.tl_tree.insert("", "end", iid=str(i), text=title, values=(self.tl_source(t),))
+
+    def tl_item_names(self):
+        return [NO_ITEM] + [p.get("name") or "(no name)" for p in self.data["products"]]
+
+    def tl_show_form(self, yes):
+        if yes:
+            self.tl_empty.pack_forget()
+            self.tl_form.pack(side="left", fill="both", expand=True)
+        else:
+            self.tl_form.pack_forget()
+            self.tl_empty.pack(side="left", pady=40)
+
+    def on_tl_select(self, _e=None):
+        sel = self.tl_tree.selection()
+        if sel and int(sel[0]) != self.tl_current:
+            self.tl_load(int(sel[0]))
+
+    def tl_select(self, i):
+        self.tl_tree.selection_set(str(i))
+        self.tl_tree.see(str(i))
+        self.tl_load(i)
+
+    def tl_load(self, i):
+        self.tl_current = i
+        t = self.data["timelapses"][i]
+        self.tl_loading = True
+        self.tv_title.set(t.get("title", ""))
+        self.tl_desc.delete("1.0", "end")
+        self.tl_desc.insert("1.0", t.get("description", ""))
+        self.tl_desc.edit_modified(False)
+        self.tv_youtube.set(t.get("youtube", ""))
+        self.tl_item_box["values"] = self.tl_item_names()
+        linked = next((p for p in self.data["products"] if t.get("product") and p.get("id") == t["product"]), None)
+        self.tv_item.set((linked.get("name") or "(no name)") if linked else NO_ITEM)
+        self.tv_hidden.set(bool(t.get("hidden")))
+        self.tl_show_file()
+        self.tl_loading = False
+        self.tl_show_form(True)
+
+    def tl_show_file(self):
+        t = self.data["timelapses"][self.tl_current]
+        path = t.get("video")
+        if not path:
+            self.tl_file_lbl.config(text="(none)")
+            return
+        full = os.path.join(SITE_DIR, path)
+        size = f"{os.path.getsize(full) / 1e6:.1f} MB" if os.path.exists(full) else "missing!"
+        self.tl_file_lbl.config(text=f"{os.path.basename(path)}  ({size})")
+
+    def tl_changed(self):
+        if self.tl_loading or self.tl_current is None:
+            return
+        t = self.data["timelapses"][self.tl_current]
+        t["title"] = self.tv_title.get().strip()
+        t["youtube"] = self.tv_youtube.get().strip()
+        t["hidden"] = self.tv_hidden.get()
+        name = self.tv_item.get()
+        idx = self.tl_item_names().index(name) - 1 if name in self.tl_item_names() else -1
+        if idx >= 0:
+            self.assign_ids()
+            t["product"] = self.data["products"][idx]["id"]
+        else:
+            t["product"] = ""
+        self.tl_tree.item(str(self.tl_current),
+                          text=(t["title"] or "(no title)") + ("  (hidden)" if t["hidden"] else ""),
+                          values=(self.tl_source(t),))
+        self.mark_dirty()
+
+    def on_tl_desc(self, _e=None):
+        if self.tl_desc.edit_modified():
+            self.tl_desc.edit_modified(False)
+            if not self.tl_loading and self.tl_current is not None:
+                self.data["timelapses"][self.tl_current]["description"] = self.tl_desc.get("1.0", "end-1c").strip()
+                self.mark_dirty()
+
+    # ----- actions -----
+    def tl_add(self):
+        self.data["timelapses"].append({"title": "New timelapse", "description": "", "video": "",
+                                        "youtube": "", "product": "", "hidden": False})
+        self.tl_refresh()
+        self.tl_select(len(self.data["timelapses"]) - 1)
+        self.mark_dirty()
+
+    def tl_delete(self):
+        if self.tl_current is None:
+            return
+        t = self.data["timelapses"][self.tl_current]
+        if not messagebox.askyesno("Delete timelapse", f"Delete \"{t.get('title')}\"?"
+                                   + ("\n\nIts video file will be removed from your site too." if t.get("video") else "")):
+            return
+        old = t.get("video")
+        del self.data["timelapses"][self.tl_current]
+        self.tl_forget_file(old)
+        self.tl_current = None
+        self.tl_refresh()
+        if self.data["timelapses"]:
+            self.tl_select(0)
+        else:
+            self.tl_show_form(False)
+        self.mark_dirty()
+
+    def tl_move(self, d):
+        i = self.tl_current
+        items = self.data["timelapses"]
+        if i is None or not 0 <= i + d < len(items):
+            return
+        items[i], items[i + d] = items[i + d], items[i]
+        self.tl_refresh()
+        self.tl_select(i + d)
+        self.mark_dirty()
+
+    def tl_forget_file(self, path):
+        """Deletes a video file if no timelapse uses it anymore."""
+        if path and not any(t.get("video") == path for t in self.data["timelapses"]):
+            try:
+                os.remove(os.path.join(SITE_DIR, path))
+            except OSError:
+                pass
+
+    def tl_choose_video(self):
+        if self.tl_current is None:
+            return
+        src = filedialog.askopenfilename(title="Choose a timelapse video",
+                                         filetypes=[("Videos", "*.mp4 *.webm *.mov *.m4v"), ("All files", "*.*")])
+        if not src:
+            return
+        mb = os.path.getsize(src) / 1e6
+        if mb > VIDEO_HARD_LIMIT_MB:
+            messagebox.showerror(
+                "Video too big",
+                f"This video is {mb:.0f} MB. GitHub can't store files over 100 MB.\n\n"
+                "Options:\n• Upload it to YouTube (\"Unlisted\" is fine) and paste the link instead\n"
+                "• Make it smaller with a free tool like HandBrake (the \"Fast 1080p30\" preset usually works)")
+            return
+        if mb > VIDEO_WARN_MB and not messagebox.askyesno(
+                "Big video", f"This video is {mb:.0f} MB. That works, but big videos make publishing slower "
+                "and use up your site's 1 GB space.\n\nYouTube is better for big videos. Use this file anyway?"):
+            return
+        ext = os.path.splitext(src)[1].lower()
+        if ext not in (".mp4", ".m4v", ".webm") and not messagebox.askyesno(
+                "Video format", f"{ext} videos don't play in every browser. MP4 works best.\n\nUse it anyway?"):
+            return
+        os.makedirs(VIDEO_DIR, exist_ok=True)
+        t = self.data["timelapses"][self.tl_current]
+        base = slugify(t.get("title") or "timelapse")
+        n = 1
+        while os.path.exists(os.path.join(VIDEO_DIR, f"{base}-{n}{ext}")):
+            n += 1
+        dest = os.path.join(VIDEO_DIR, f"{base}-{n}{ext}")
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            shutil.copy2(src, dest)
+        except OSError as e:
+            messagebox.showerror("Video", f"Couldn't copy the video:\n{e}")
+            return
+        finally:
+            self.config(cursor="")
+        old = t.get("video")
+        t["video"] = f"videos/{base}-{n}{ext}"
+        self.tl_forget_file(old)
+        self.tl_show_file()
+        self.tl_changed()
+
+    def tl_remove_video(self):
+        if self.tl_current is None:
+            return
+        t = self.data["timelapses"][self.tl_current]
+        old, t["video"] = t.get("video"), ""
+        self.tl_forget_file(old)
+        self.tl_show_file()
+        self.tl_changed()
 
 
 # ---------------------------------------------------------------------------
@@ -923,7 +1241,7 @@ class SetupDialog(tk.Toplevel):
 # ---------------------------------------------------------------------------
 # The app
 # ---------------------------------------------------------------------------
-class StoreEditor(OrdersMixin, tk.Tk):
+class StoreEditor(OrdersMixin, TimelapseMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Store Editor")
@@ -990,7 +1308,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
         tree_wrap = ttk.Frame(left)
         tree_wrap.pack(fill="both", expand=True, pady=(8, 8))
         self.tree = ttk.Treeview(tree_wrap, columns=("price", "status"), show="tree headings",
-                                 selectmode="browse", height=18)
+                                 selectmode="browse", height=14)
         self.tree.heading("#0", text="Name")
         self.tree.heading("price", text="Price")
         self.tree.heading("status", text="Status")
@@ -1021,10 +1339,13 @@ class StoreEditor(OrdersMixin, tk.Tk):
         self.store_tab = ttk.Frame(self.tabs, padding=14)
         self.tabs.add(self.item_tab, text="  Item details  ")
         self.tabs.add(self.store_tab, text="  Store settings  ")
+        self.tl_tab = ttk.Frame(self.tabs, padding=14)
+        self.tabs.add(self.tl_tab, text="  Timelapses  ")
         self.orders_tab = ttk.Frame(self.tabs, padding=14)
         self.tabs.add(self.orders_tab, text="  Orders  ")
         self._build_item_form()
         self._build_store_form()
+        self._build_timelapse_tab()
         self._build_orders_tab()
 
     def _build_item_form(self):
@@ -1037,6 +1358,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
         self.v_name = tk.StringVar()
         self.v_price = tk.StringVar()
         self.v_category = tk.StringVar()
+        self.v_subcategory = tk.StringVar()
         self.v_opt_label = tk.StringVar()
         self.v_options = tk.StringVar()
         self.v_link = tk.StringVar()
@@ -1065,8 +1387,14 @@ class StoreEditor(OrdersMixin, tk.Tk):
         r += 1
 
         label("Category")
-        self.cat_box = ttk.Combobox(self.form, textvariable=self.v_category)
-        self.cat_box.grid(row=r, column=1, sticky="w", pady=5)
+        cf_ = ttk.Frame(self.form)
+        cf_.grid(row=r, column=1, sticky="w", pady=5)
+        self.cat_box = ttk.Combobox(cf_, textvariable=self.v_category, postcommand=self.fill_categories)
+        self.cat_box.pack(side="left")
+        ttk.Label(cf_, text="Subcategory").pack(side="left", padx=(16, 6))
+        self.sub_box = ttk.Combobox(cf_, textvariable=self.v_subcategory, postcommand=self.fill_subcategories)
+        self.sub_box.pack(side="left")
+        ttk.Label(cf_, text="(optional)", style="Muted.TLabel").pack(side="left", padx=6)
         r += 1
 
         label("Description")
@@ -1122,7 +1450,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
         ttk.Checkbutton(cf, text="Featured", variable=self.v_featured).pack(side="left", padx=(0, 16))
         ttk.Checkbutton(cf, text="Hidden (don't show on website)", variable=self.v_hidden).pack(side="left")
 
-        for v in (self.v_name, self.v_price, self.v_category, self.v_opt_label, self.v_options,
+        for v in (self.v_name, self.v_price, self.v_category, self.v_subcategory, self.v_opt_label, self.v_options,
                   self.v_link, self.v_stock, self.v_featured, self.v_hidden):
             v.trace_add("write", lambda *a: self.form_changed())
 
@@ -1153,7 +1481,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
             self.loading = False
 
         ttk.Label(f, text="About text").grid(row=6, column=0, sticky="nw", pady=5)
-        self.about = tk.Text(f, height=7, wrap="word", font=("Segoe UI", 10), relief="solid",
+        self.about = tk.Text(f, height=5, wrap="word", font=("Segoe UI", 10), relief="solid",
                              borderwidth=1, padx=6, pady=4)
         self.about.insert("1.0", s.get("about", ""))
         self.about.edit_modified(False)
@@ -1163,7 +1491,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
 
         ttk.Label(f, text="Links", style="Title.TLabel").grid(row=7, column=0, columnspan=3, sticky="w", pady=(18, 4))
         ttk.Label(f, text="Social / shop links shown in the Contact section. Leave a URL empty to hide it.",
-                  style="Muted.TLabel").grid(row=8, column=0, columnspan=3, sticky="w")
+                  style="Muted.TLabel", wraplength=380).grid(row=8, column=0, columnspan=2, sticky="w")
         links = list(s.get("links", []))
         while len(links) < 4:
             links.append({"label": "", "url": ""})
@@ -1176,6 +1504,79 @@ class StoreEditor(OrdersMixin, tk.Tk):
             for v in (lv, uv):
                 v.trace_add("write", lambda *a: self.store_changed())
             self.link_vars.append((lv, uv))
+
+        lg = ttk.Frame(f)
+        lg.grid(row=7, column=2, rowspan=6, sticky="nw", padx=(16, 0), pady=(18, 0))
+        ttk.Label(lg, text="Logos", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        self.logo_lbls = {}
+        for col, (key, title, hint) in enumerate((
+                ("logo", "Main logo", "big, at the top of the shop"),
+                ("icon", "Icon", "next to the name + browser tab"))):
+            box = ttk.Frame(lg)
+            box.grid(row=col + 1, column=0, sticky="nw", pady=(6, 0))
+            ttk.Label(box, text=f"{title}  ", ).grid(row=0, column=0, sticky="w")
+            ttk.Label(box, text=hint, style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+            lbl = ttk.Label(box, text="", style="Muted.TLabel")
+            lbl.grid(row=1, column=0, columnspan=2, sticky="w", pady=3)
+            self.logo_lbls[key] = lbl
+            bb = ttk.Frame(box)
+            bb.grid(row=2, column=0, columnspan=2, sticky="w")
+            ttk.Button(bb, text="Choose…", command=lambda k=key: self.choose_logo(k)).pack(side="left")
+            ttk.Button(bb, text="Remove", command=lambda k=key: self.remove_logo(k)).pack(side="left", padx=4)
+        ttk.Label(lg, text="A white background is removed automatically.", style="Muted.TLabel").grid(
+            row=3, column=0, sticky="w", pady=(6, 0))
+        self.logo_previews = {}
+        self.show_logos()
+
+    def show_logos(self):
+        for key, lbl in self.logo_lbls.items():
+            path = self.data["store"].get(key)
+            full = os.path.join(SITE_DIR, path) if path else ""
+            if path and HAVE_PIL and os.path.exists(full):
+                try:
+                    im = Image.open(full).convert("RGBA")
+                    im.thumbnail((200, 44))
+                    bg = Image.new("RGBA", im.size, (250, 248, 245, 255))
+                    bg.alpha_composite(im)
+                    self.logo_previews[key] = ImageTk.PhotoImage(bg)
+                    lbl.config(image=self.logo_previews[key], text="")
+                    continue
+                except Exception:
+                    pass
+            lbl.config(image="", text=os.path.basename(path) if path else "(none)")
+
+    def choose_logo(self, key):
+        src = filedialog.askopenfilename(title="Choose your logo",
+                                         filetypes=[("Images", "*.png *.jpg *.jpeg *.webp"), ("All files", "*.*")])
+        if not src:
+            return
+        if not HAVE_PIL:
+            messagebox.showerror("Logo", "Logos need the Pillow library.")
+            return
+        os.makedirs(IMAGE_DIR, exist_ok=True)
+        name = "logo.png" if key == "logo" else "logo-icon.png"
+        try:
+            im = prepare_logo(src, os.path.join(IMAGE_DIR, name), 1200 if key == "logo" else 512)
+            if key == "icon":
+                make_favicon(im, os.path.join(IMAGE_DIR, "favicon.png"))
+        except Exception as e:
+            messagebox.showerror("Logo", f"Couldn't use that image:\n{e}")
+            return
+        self.data["store"][key] = "images/" + name
+        self.show_logos()
+        self.mark_dirty()
+
+    def remove_logo(self, key):
+        if not self.data["store"].get(key):
+            return
+        self.data["store"][key] = ""
+        if key == "icon":
+            try:
+                os.remove(os.path.join(IMAGE_DIR, "favicon.png"))
+            except OSError:
+                pass
+        self.show_logos()
+        self.mark_dirty()
 
     # ---------- list ----------
     def status_text(self, p):
@@ -1198,6 +1599,15 @@ class StoreEditor(OrdersMixin, tk.Tk):
         cats = sorted({p.get("category") for p in self.data["products"] if p.get("category")})
         self.cat_box["values"] = cats
         self.currency_lbl.config(text=sym)
+
+    def fill_categories(self):
+        self.cat_box["values"] = sorted({p.get("category") for p in self.data["products"] if p.get("category")})
+
+    def fill_subcategories(self):
+        """Suggests subcategories already used in the chosen category."""
+        cat = self.v_category.get().strip()
+        self.sub_box["values"] = sorted({p.get("subcategory") for p in self.data["products"]
+                                         if p.get("subcategory") and p.get("category") == cat})
 
     def update_row(self, i):
         p = self.data["products"][i]
@@ -1235,6 +1645,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
         price = p.get("price", 0)
         self.v_price.set(f"{float(price):.2f}" if isinstance(price, (int, float)) else str(price))
         self.v_category.set(p.get("category", ""))
+        self.v_subcategory.set(p.get("subcategory", ""))
         self.desc.delete("1.0", "end")
         self.desc.insert("1.0", p.get("description", ""))
         self.desc.edit_modified(False)
@@ -1260,6 +1671,7 @@ class StoreEditor(OrdersMixin, tk.Tk):
         except ValueError:
             pass  # keep last good price while typing
         p["category"] = self.v_category.get().strip()
+        p["subcategory"] = self.v_subcategory.get().strip()
         p["options_label"] = self.v_opt_label.get().strip() or "Option"
         p["options"] = [o.strip() for o in self.v_options.get().split(",") if o.strip()]
         p["buy_link"] = self.v_link.get().strip()
@@ -1437,8 +1849,8 @@ class StoreEditor(OrdersMixin, tk.Tk):
         self.mark_dirty()
 
     # ---------- save / preview / publish ----------
-    def save(self):
-        # Give every item a stable web id (used in shareable links like #item-spiral-vase)
+    def assign_ids(self):
+        """Gives every item a stable web id (used in shareable links like #item-spiral-vase)."""
         used = set()
         for p in self.data["products"]:
             pid = p.get("id") or slugify(p.get("name"))
@@ -1448,6 +1860,8 @@ class StoreEditor(OrdersMixin, tk.Tk):
             p["id"] = pid
             used.add(pid)
 
+    def save(self):
+        self.assign_ids()
         tmp = DATA_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=2, ensure_ascii=False)

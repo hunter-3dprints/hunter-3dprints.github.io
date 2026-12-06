@@ -132,7 +132,8 @@ async function start() {
     store = (await r.json()).store || {};
   } catch { /* use defaults */ }
   const name = store.name || "3D Print Shop";
-  $("brand").textContent = name;
+  $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(store.icon)}" alt="">` : "") +
+    `<span>${esc(name)}</span>`;
   document.title = "My account · " + name;
 
   if (!(store.accounts_enabled && store.firebase && store.firebase.apiKey)) {

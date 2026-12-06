@@ -2,7 +2,7 @@
   "store": {
     "name": "Hunter's 3D Printing Shop",
     "tagline": "3D printed decor, gadgets and gifts to order.",
-    "about": "Every item in this shop is designed and printed by me, one layer at a time.\n\nMost items are printed to order, so please allow a few days before shipping. Custom colors are usually possible — just ask!",
+    "about": "Every item in this shop is designed and printed by me, one layer at a time.\n\nMost items are printed to order, so please allow a few days before shipping. Custom colors are usually possible but may require extra time to locate & acquire the custom color if possible — just ask!\n\nLocated in Cullman AL, \n\nIf your local just request a meet up!\n\nIf your out of county/state shipping costs will vary on distance!",
     "contact_email": "hunter.3dprints@yahoo.com",
     "currency_symbol": "$",
     "currency_code": "USD",
@@ -24,7 +24,9 @@
       "projectId": "hunter-3dprints",
       "appId": "1:546212704122:web:9d12c29f9e56753bafb0c3",
       "owner_uid": "iNqkU6FjuqbFld3eneR6OjYDQNh1"
-    }
+    },
+    "logo": "images/logo.png",
+    "icon": "images/logo-icon.png"
   },
   "products": [
     {
@@ -34,7 +36,12 @@
       "category": "Accessories",
       "description": "long nails, or no nails? NO PROBLEM GET YOU A TAB LIFTER",
       "images": [
-        "images/can-tab-lifter-1.jpg"
+        "images/can-tab-lifter-7.jpg",
+        "images/can-tab-lifter-2.jpg",
+        "images/can-tab-lifter-3.jpg",
+        "images/can-tab-lifter-4.jpg",
+        "images/can-tab-lifter-5.jpg",
+        "images/can-tab-lifter-6.jpg"
       ],
       "options_label": "Color",
       "options": [
@@ -48,7 +55,8 @@
       "buy_link": "paypal.me/hunter1021",
       "in_stock": true,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "subcategory": ""
     },
     {
       "id": "spiral-vase",
@@ -68,7 +76,8 @@
       "buy_link": "",
       "in_stock": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "subcategory": ""
     },
     {
       "id": "articulated-dragon",
@@ -88,7 +97,8 @@
       "buy_link": "",
       "in_stock": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "subcategory": ""
     },
     {
       "id": "mini-planter",
@@ -104,7 +114,8 @@
       "buy_link": "",
       "in_stock": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "subcategory": ""
     },
     {
       "id": "desk-organizer",
@@ -120,6 +131,17 @@
       "buy_link": "",
       "in_stock": false,
       "featured": false,
+      "hidden": false,
+      "subcategory": ""
+    }
+  ],
+  "timelapses": [
+    {
+      "title": "foger vape case timelapse",
+      "description": "vape case i printed for a friend",
+      "video": "videos/foger-vape-case-timelapse-1.mp4",
+      "youtube": "",
+      "product": "",
       "hidden": false
     }
   ]

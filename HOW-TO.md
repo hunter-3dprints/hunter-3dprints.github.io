@@ -6,7 +6,8 @@
 |---|---|
 | **Store Editor.exe** | The program you use to add, edit and publish items. Keep it in this folder. |
 | `products.json` | Your items and store info. The editor writes this file. |
-| `images/` | Your product photos. The editor copies photos here for you. |
+| `images/` | Your product photos and logos. The editor copies them here for you. |
+| `videos/` | Your timelapse videos (created when you add the first one). |
 | `index.html`, `style.css`, `store.js` | The website itself. |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
@@ -54,6 +55,7 @@ The `.exe` never gets uploaded to your website (`.gitignore` leaves it out).
 
 ### Item fields
 - **Name / Price / Category**: Categories become filter buttons on the site. Pick an existing one from the dropdown or type a new one.
+- **Subcategory** (optional): e.g. Category `Accessories`, Subcategory `Keychains`. When a visitor picks a category, a second row of buttons appears with its subcategories. The dropdown suggests subcategories you've already used in that category.
 - **Description**: Leave a blank line between paragraphs.
 - **Photos**: Click **Add photos…**. Big phone photos are shrunk automatically so the site stays fast. The ★ photo is the main one shown in the shop grid.
 - **Choices**: For things like colors: `Red, Black, Silk Gold`. Buyers pick one before ordering.
@@ -95,6 +97,24 @@ You can mix both: use payment links for best sellers and PayPal.me for everythin
 A **Stripe Payment Link** or an **Etsy listing** URL also works in **Buy link**. The button then says **Buy now**.
 
 ---
+
+## Logos
+In **Store settings**, under **Logos**:
+- **Main logo**: the big logo at the top of the shop. It replaces the big title text.
+- **Icon**: the small logo next to your store name, also used as the browser-tab icon.
+
+Click **Choose…** and pick an image. A white background is removed automatically, and the tab icon is made for you.
+
+## Timelapses
+Use the **Timelapses** tab in the editor. Each timelapse shows up in a **Timelapses** section on your site, and visitors click one to watch it.
+
+- **Video file:** click **Choose video file…**. MP4 works best. GitHub can't store files over 100 MB, so the editor stops at 95 MB.
+  Your whole site can be up to about 1 GB, so a handful of short clips is fine.
+- **YouTube link (better for big or long videos):** upload the video to YouTube (set it to **Unlisted** if you don't want it in search), then paste the link. The video still plays right on your site.
+- **Show with item:** links the video to an item. That item's popup gets a **▶ Watch it being printed** button, and the video gets a **See this item in the shop** button.
+- **Too big?** Shrink it with the free app HandBrake (https://handbrake.fr). The "Fast 1080p30" preset usually cuts timelapses down a lot.
+
+Click **Publish** afterwards, as usual. Big videos take a bit longer to upload.
 
 ## Customer accounts & order approval (optional)
 

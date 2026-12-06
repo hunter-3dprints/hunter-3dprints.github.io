@@ -5,7 +5,9 @@
   const $ = (id) => document.getElementById(id);
   let store = {};
   let products = [];
+  let timelapses = [];
   let activeCategory = "All";
+  let activeSub = "All";
   let current = null; // product open in the popup
   let ordersOn = false; // true when accounts + online orders are switched on
   let backend = null;   // backend.js module (Firebase)
@@ -47,8 +49,15 @@
   function renderStoreInfo() {
     const name = store.name || "3D Print Shop";
     document.title = name;
-    $("brand").textContent = name;
+    $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(store.icon)}" alt="">` : "") +
+      `<span>${esc(name)}</span>`;
     $("hero-title").textContent = name;
+    if (store.logo) {
+      $("hero-logo").src = store.logo;
+      $("hero-logo").alt = name;
+      $("hero-logo").hidden = false;
+      $("hero-title").classList.add("sr-only"); // the logo replaces the big title (still read by screen readers)
+    }
     $("hero-tagline").textContent = store.tagline || "";
     $("about-text").innerHTML = paragraphs(store.about);
     $("footer-text").textContent = "© " + new Date().getFullYear() + " " + name;
@@ -74,6 +83,16 @@
     $("filters").innerHTML = cats
       .map((c) => `<button class="chip${c === activeCategory ? " active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`)
       .join("");
+
+    // Subcategories of the chosen category (or of everything, if there's only one category)
+    const pool = activeCategory === "All" && cats.length > 2 ? [] :
+      products.filter((p) => activeCategory === "All" || p.category === activeCategory);
+    const subs = [...new Set(pool.map((p) => p.subcategory).filter(Boolean))];
+    $("subfilters").hidden = subs.length === 0;
+    $("subfilters").innerHTML = ["All", ...subs]
+      .map((s) => `<button class="chip${s === activeSub ? " active" : ""}" data-sub="${esc(s)}">${
+        s === "All" ? "All " + esc(activeCategory === "All" ? "items" : activeCategory) : esc(s)}</button>`)
+      .join("");
   }
 
   // ---------- Product grid ----------
@@ -81,8 +100,9 @@
     const q = $("search").value.trim().toLowerCase();
     const list = products.filter((p) => {
       if (activeCategory !== "All" && p.category !== activeCategory) return false;
+      if (activeSub !== "All" && p.subcategory !== activeSub) return false;
       if (!q) return true;
-      return [p.name, p.description, p.category].join(" ").toLowerCase().includes(q);
+      return [p.name, p.description, p.category, p.subcategory].join(" ").toLowerCase().includes(q);
     });
 
     $("grid").innerHTML = list.map((p) => {
@@ -164,7 +184,7 @@
 
     if (p.buy_link) {
       // A checkout link made for this item (PayPal payment link, Stripe, Etsy…)
-      btn.href = p.buy_link;
+      btn.href = /^https?:\/\//i.test(p.buy_link) ? p.buy_link : "https://" + p.buy_link;
       btn.target = "_blank";
       if (/paypal\./i.test(p.buy_link)) {
         usePayPalStyle();
@@ -213,7 +233,7 @@
       : "";
     showImage(imgs[0], 0);
 
-    $("m-category").textContent = p.category || "";
+    $("m-category").textContent = [p.category, p.subcategory].filter(Boolean).join(" › ");
     $("m-name").textContent = p.name;
     $("m-price").textContent = money(p.price);
     $("m-desc").innerHTML = paragraphs(p.description);
@@ -224,6 +244,7 @@
     $("m-options").innerHTML = opts.map((o) => `<option>${esc(o)}</option>`).join("");
 
     updateBuyButton();
+    $("m-watch").hidden = !timelapses.some((t) => t.product && t.product === p.id);
     $("modal").showModal();
     history.replaceState(null, "", "#item-" + encodeURIComponent(p.id || i));
   }
@@ -231,6 +252,67 @@
   function closeProduct() {
     $("modal").close();
   }
+
+  // ---------- Timelapses ----------
+  function youtubeId(url) {
+    const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})/);
+    return m ? m[1] : "";
+  }
+
+  function renderTimelapses() {
+    const show = timelapses.length > 0;
+    $("timelapses").hidden = !show;
+    $("nav-timelapses").hidden = !show;
+    $("tl-grid").innerHTML = timelapses.map((t, i) => {
+      const yt = youtubeId(t.youtube);
+      const thumb = yt
+        ? `<img src="https://img.youtube.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy">`
+        : `<video src="${esc(t.video)}#t=0.5" preload="metadata" muted playsinline></video>`;
+      return `
+        <button class="card tl-card" data-tl="${i}">
+          <div class="tl-thumb">${thumb}<span class="play"></span></div>
+          <div class="card-body">
+            <h3>${esc(t.title || "Timelapse")}</h3>
+            ${t.description ? `<p>${esc(t.description)}</p>` : ""}
+          </div>
+        </button>`;
+    }).join("");
+  }
+
+  let videoItem = null; // product linked to the open video
+
+  function openVideo(i) {
+    const t = timelapses[i];
+    if (!t) return;
+    const yt = youtubeId(t.youtube);
+    $("video-player").innerHTML = yt
+      ? `<iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0" title="${esc(t.title)}"
+           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+      : `<video src="${esc(t.video)}" controls autoplay playsinline></video>`;
+    $("v-title").textContent = t.title || "Timelapse";
+    $("v-desc").innerHTML = paragraphs(t.description);
+    videoItem = products.findIndex((p) => t.product && p.id === t.product);
+    $("v-item").hidden = videoItem < 0;
+    if ($("modal").open) $("modal").close();
+    $("video").showModal();
+  }
+
+  function closeVideo() {
+    $("video").close();
+  }
+
+  $("tl-grid").addEventListener("click", (e) => {
+    const c = e.target.closest("[data-tl]");
+    if (c) openVideo(Number(c.dataset.tl));
+  });
+  $("video-close").addEventListener("click", closeVideo);
+  $("video").addEventListener("click", (e) => { if (e.target === $("video")) closeVideo(); });
+  $("video").addEventListener("close", () => { $("video-player").innerHTML = ""; }); // stops playback
+  $("v-item").addEventListener("click", () => { closeVideo(); openProduct(videoItem); });
+  $("m-watch").addEventListener("click", () => {
+    const i = timelapses.findIndex((t) => current && t.product === current.id);
+    if (i >= 0) openVideo(i);
+  });
 
   // ---------- Cart (online orders) ----------
   const CART_KEY = "cart";
@@ -408,6 +490,14 @@
     const b = e.target.closest(".chip");
     if (!b) return;
     activeCategory = b.dataset.cat;
+    activeSub = "All";
+    renderFilters();
+    renderGrid();
+  });
+  $("subfilters").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    activeSub = b.dataset.sub;
     renderFilters();
     renderGrid();
   });
@@ -435,9 +525,11 @@
     .then((data) => {
       store = data.store || {};
       products = (data.products || []).filter((p) => !p.hidden);
+      timelapses = (data.timelapses || []).filter((t) => !t.hidden && (t.video || t.youtube));
       renderStoreInfo();
       renderFilters();
       renderGrid();
+      renderTimelapses();
       if (store.accounts_enabled && store.firebase && store.firebase.apiKey) enableOrders();
 
       // Open a product directly from a shared link like  yoursite/#item-dragon

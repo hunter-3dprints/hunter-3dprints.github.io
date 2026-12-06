@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>3D Print Shop</title>
   <meta name="description" content="Handmade 3D printed objects.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧊</text></svg>">
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/favicon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,6 +15,7 @@
       <a href="#" class="brand" id="brand">Hunter.3dprints</a>
       <nav class="nav">
         <a href="#shop">Shop</a>
+        <a href="#timelapses" id="nav-timelapses" hidden>Timelapses</a>
         <a href="#about">About</a>
         <a href="#contact">Contact</a>
         <a href="account.html" id="nav-account" hidden>Sign in</a>
@@ -24,6 +26,7 @@
 
   <section class="hero">
     <div class="wrap">
+      <img id="hero-logo" class="hero-logo" src="" alt="" hidden>
       <h1 id="hero-title">Hunter's 3D Printing Shop</h1>
       <p id="hero-tagline" class="tagline"></p>
       <a href="#shop" class="btn btn-primary">Browse the shop</a>
@@ -35,9 +38,18 @@
       <div class="filters" id="filters" role="tablist" aria-label="Categories"></div>
       <input type="search" id="search" placeholder="Search items…" aria-label="Search items">
     </div>
+    <div class="filters subfilters" id="subfilters" aria-label="Subcategories" hidden></div>
     <div id="grid" class="grid" aria-live="polite"></div>
     <p id="empty" class="empty" hidden>No items match your search.</p>
   </main>
+
+  <section id="timelapses" class="section" hidden>
+    <div class="wrap">
+      <h2>Timelapses</h2>
+      <p class="note" style="margin-top:-8px">Watch the prints come to life, layer by layer.</p>
+      <div id="tl-grid" class="grid tl-grid"></div>
+    </div>
+  </section>
 
   <section id="about" class="section">
     <div class="wrap narrow">
@@ -81,7 +93,19 @@
         <a id="m-buy" class="btn btn-primary btn-block" href="#" target="_blank" rel="noopener">Buy</a>
         <p id="m-note" class="note"></p>
         <p class="note"><a id="m-alt" href="#" hidden>or order by email instead</a></p>
+        <button id="m-watch" class="btn btn-outline btn-block" hidden>▶ Watch it being printed</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Video player popup -->
+  <dialog id="video" class="modal video-modal">
+    <button class="modal-close" id="video-close" aria-label="Close">&times;</button>
+    <div id="video-player" class="video-player"></div>
+    <div class="video-info">
+      <h2 id="v-title"></h2>
+      <div id="v-desc" class="desc"></div>
+      <button id="v-item" class="btn btn-primary" hidden>See this item in the shop</button>
     </div>
   </dialog>
 
