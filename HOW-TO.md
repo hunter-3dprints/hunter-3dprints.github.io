@@ -9,6 +9,7 @@
 | `images/` | Your product photos and logos. The editor copies them here for you. |
 | `videos/` | Your timelapse videos (created when you add the first one). |
 | `index.html`, `style.css`, `store.js` | The website itself. |
+| `timelapses.html`, `timelapses.js` | The timelapse gallery page. |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
 
@@ -106,7 +107,11 @@ In **Store settings**, under **Logos**:
 Click **Choose…** and pick an image. A white background is removed automatically, and the tab icon is made for you.
 
 ## Timelapses
-Use the **Timelapses** tab in the editor. Each timelapse shows up in a **Timelapses** section on your site, and visitors click one to watch it.
+Use the **Timelapses** tab in the editor. Once you've added one, your site gets:
+- a **Timelapses** tab in the top menu, which opens a gallery page (`timelapses.html`) with every video, filter buttons by item category, and a search box
+- a **Latest timelapses** strip on the home page (the first 3 in your list) with a "See all" link. Use **▲ Up / ▼ Down** in the editor to choose which come first.
+
+Each video has its own share link. Open it in the gallery and copy the address, e.g. `…/timelapses.html#watch-2`.
 
 - **Video file:** click **Choose video file…**. MP4 works best. GitHub can't store files over 100 MB, so the editor stops at 95 MB.
   Your whole site can be up to about 1 GB, so a handful of short clips is fine.

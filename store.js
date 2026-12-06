@@ -263,7 +263,8 @@
     const show = timelapses.length > 0;
     $("timelapses").hidden = !show;
     $("nav-timelapses").hidden = !show;
-    $("tl-grid").innerHTML = timelapses.map((t, i) => {
+    $("tl-all").textContent = "See all " + timelapses.length + (timelapses.length === 1 ? " timelapse →" : " timelapses →");
+    $("tl-grid").innerHTML = timelapses.slice(0, 3).map((t, i) => {
       const yt = youtubeId(t.youtube);
       const thumb = yt
         ? `<img src="https://img.youtube.com/vi/${yt}/hqdefault.jpg" alt="" loading="lazy">`

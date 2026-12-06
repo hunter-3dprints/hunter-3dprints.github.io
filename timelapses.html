@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timelapses</title>
+  <meta name="description" content="Timelapse videos of 3D prints, layer by layer.">
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="index.html" class="brand" id="brand">3D Print Shop</a>
+      <nav class="nav">
+        <a href="index.html#shop">Shop</a>
+        <a href="timelapses.html" class="active" aria-current="page">Timelapses</a>
+        <a href="index.html#about">About</a>
+        <a href="index.html#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap gallery-page">
+    <h1>Timelapses</h1>
+    <p class="tagline" id="tl-count">Watch the prints come to life, layer by layer.</p>
+    <div class="toolbar">
+      <div class="filters" id="tl-filters" aria-label="Filter timelapses"></div>
+      <input type="search" id="tl-search" placeholder="Search timelapses…" aria-label="Search timelapses">
+    </div>
+    <div id="tl-grid" class="grid tl-grid"></div>
+    <p id="tl-empty" class="empty" hidden>No timelapses yet. Check back soon!</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap"><span id="footer-text"></span></div>
+  </footer>
+
+  <!-- Video player popup -->
+  <dialog id="video" class="modal video-modal">
+    <button class="modal-close" id="video-close" aria-label="Close">&times;</button>
+    <div id="video-player" class="video-player"></div>
+    <div class="video-info">
+      <h2 id="v-title"></h2>
+      <div id="v-desc" class="desc"></div>
+      <a id="v-item" class="btn btn-primary" href="#" hidden>See this item in the shop</a>
+    </div>
+  </dialog>
+
+  <script src="timelapses.js"></script>
+</body>
+</html>
