@@ -137,9 +137,17 @@
   ],
   "timelapses": [
     {
-      "title": "foger vape case timelapse",
+      "title": "foger vapecase timelapse",
       "description": "vape case i printed for a friend",
       "video": "videos/foger-vape-case-timelapse-1.mp4",
+      "youtube": "",
+      "product": "",
+      "hidden": false
+    },
+    {
+      "title": "jeep cupholder timelapse",
+      "description": "cup holder i printed for a family members jeep",
+      "video": "videos/new-timelapse-1.mp4",
       "youtube": "",
       "product": "",
       "hidden": false
