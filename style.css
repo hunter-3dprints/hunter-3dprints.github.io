@@ -219,7 +219,19 @@ a { color: inherit; }
 
 @media (max-width: 720px) {
   .modal-body { grid-template-columns: 1fr; padding: 18px; }
-  .nav a { margin-left: 14px; }
+  /* Header: logo + name on one row, menu on a second row that scrolls sideways if needed */
+  .header-inner { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 6px; row-gap: 6px; }
+  .brand { font-size: 1.05rem; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .brand-icon { height: 30px; }
+  .nav { width: 100%; display: flex; align-items: center; gap: 16px; overflow-x: auto; white-space: nowrap;
+         scrollbar-width: none; padding-bottom: 4px; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { margin-left: 0; font-size: .95rem; }
+  /* Cart button sits on the top row, right of the shop name */
+  .header-inner { position: relative; }
+  .nav .cart-btn { position: absolute; top: 10px; right: 20px; margin: 0; padding: 5px 12px; }
+  .header-inner:has(.cart-btn:not([hidden])) .brand { max-width: calc(100% - 96px); font-size: .92rem; gap: 7px; }
+  .brand > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #search, #tl-search { min-width: 0; width: 100%; }
   .hero { padding: 48px 0 32px; }
 }
