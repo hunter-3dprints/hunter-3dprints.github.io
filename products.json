@@ -57,7 +57,14 @@
         "images/can-tab-lifter-1.jpg"
       ],
       "options_label": "Color",
-      "options": [],
+      "options": [
+        "red",
+        "black",
+        "pink",
+        "blue",
+        "white",
+        "purple"
+      ],
       "buy_link": "paypal.me/hunter1021",
       "in_stock": true,
       "featured": true,
