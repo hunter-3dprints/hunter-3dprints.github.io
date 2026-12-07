@@ -41,6 +41,16 @@
     );
   }
 
+  // Can this item be bought right now? (not sold out and not "coming soon")
+  function buyable(p) {
+    return p.in_stock !== false && !p.coming_soon;
+  }
+
+  // Price text; coming-soon items without a price yet say "Price TBA"
+  function priceText(p) {
+    return p.coming_soon && !Number(p.price) ? "Price TBA" : money(p.price);
+  }
+
   function firstImage(p) {
     return (p.images && p.images[0]) || placeholder();
   }
@@ -108,17 +118,18 @@
     $("grid").innerHTML = list.map((p) => {
       const i = products.indexOf(p);
       let badge = "";
-      if (p.in_stock === false) badge = `<span class="badge">Sold out</span>`;
+      if (p.coming_soon) badge = `<span class="badge soon">Coming soon</span>`;
+      else if (p.in_stock === false) badge = `<span class="badge">Sold out</span>`;
       else if (p.featured) badge = `<span class="badge featured">Featured</span>`;
       return `
-        <button class="card${p.in_stock === false ? " sold-out" : ""}" data-i="${i}">
+        <button class="card${p.coming_soon ? " coming-soon" : p.in_stock === false ? " sold-out" : ""}" data-i="${i}">
           <div class="card-img">
             <img src="${esc(firstImage(p))}" alt="${esc(p.name)}" loading="lazy">
             ${badge}
           </div>
           <div class="card-body">
             <h3>${esc(p.name)}</h3>
-            <p class="price">${money(p.price)}</p>
+            <p class="price">${esc(priceText(p))}</p>
           </div>
         </button>`;
     }).join("");
@@ -161,6 +172,15 @@
     btn.classList.add("btn-primary");
     note.textContent = "";
     alt.hidden = true;
+
+    if (p.coming_soon) {
+      btn.textContent = "Coming soon";
+      btn.classList.add("disabled");
+      btn.removeAttribute("href");
+      note.textContent = "Not available yet — check back soon!" +
+        (store.contact_email ? " Email me if you'd like to hear when it's ready." : "");
+      return;
+    }
 
     if (p.in_stock === false) {
       btn.textContent = "Sold out";
@@ -235,7 +255,7 @@
 
     $("m-category").textContent = [p.category, p.subcategory].filter(Boolean).join(" › ");
     $("m-name").textContent = p.name;
-    $("m-price").textContent = money(p.price);
+    $("m-price").textContent = priceText(p);
     $("m-desc").innerHTML = paragraphs(p.description);
 
     const opts = (p.options || []).filter(Boolean);
@@ -331,7 +351,7 @@
   function cartLines() {
     return getCart().map((line) => {
       const p = products.find((x) => x.id === line.id);
-      return p && p.in_stock !== false ? { ...line, p } : null;
+      return p && buyable(p) ? { ...line, p } : null;
     }).filter(Boolean);
   }
 
@@ -483,7 +503,7 @@
   $("m-buy").addEventListener("click", (e) => {
     if (!ordersOn) return;
     e.preventDefault();
-    if (current && current.in_stock !== false) addToCart();
+    if (current && buyable(current)) addToCart();
   });
 
   // ---------- Events ----------

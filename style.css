@@ -99,10 +99,12 @@ a { color: inherit; }
   padding: 4px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: .04em;
 }
 .badge.featured { background: var(--accent); }
+.badge.soon { background: #3b5bdb; }
 .card-body { padding: 14px 16px 18px; }
 .card-body h3 { margin: 0 0 4px; font-size: 1.05rem; }
 .card-body .price { margin: 0; }
 .card.sold-out .card-img img { opacity: .55; }
+.card.coming-soon .card-img img { filter: saturate(.6); opacity: .85; }
 .price { font-weight: 700; color: var(--accent-dark); }
 .empty { text-align: center; color: var(--muted); padding: 40px 0 80px; }
 

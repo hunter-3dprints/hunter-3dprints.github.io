@@ -51,6 +51,7 @@ NEW_PRODUCT = {
     "options": [],
     "buy_link": "",
     "in_stock": True,
+    "coming_soon": False,
     "featured": False,
     "hidden": False,
 }
@@ -1245,7 +1246,7 @@ class SetupDialog(tk.Toplevel):
 ITEM_FIELDS = {
     "name": "name", "price": "price", "category": "category", "subcategory": "subcategory",
     "description": "description", "images": "photos", "options_label": "options label",
-    "options": "options", "buy_link": "payment link", "in_stock": "in stock",
+    "options": "options", "buy_link": "payment link", "in_stock": "in stock", "coming_soon": "coming soon",
     "featured": "featured", "hidden": "hidden",
 }
 TL_FIELDS = {
@@ -1284,6 +1285,8 @@ def _field_changes(old, new, labels):
         if (a or None) == (b or None) or a == b:
             continue
         label = labels.get(key, key)
+        if isinstance(a, bool) or isinstance(b, bool):
+            a, b = bool(a), bool(b)
         if key == "price":
             out.append(f"price: {_money(a)} → {_money(b)}")
             continue
@@ -1582,6 +1585,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.v_options = tk.StringVar()
         self.v_link = tk.StringVar()
         self.v_stock = tk.BooleanVar()
+        self.v_soon = tk.BooleanVar()
         self.v_featured = tk.BooleanVar()
         self.v_hidden = tk.BooleanVar()
 
@@ -1666,11 +1670,12 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         cf = ttk.Frame(self.form)
         cf.grid(row=r, column=1, sticky="w", pady=(12, 0))
         ttk.Checkbutton(cf, text="In stock", variable=self.v_stock).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(cf, text="Coming soon", variable=self.v_soon).pack(side="left", padx=(0, 16))
         ttk.Checkbutton(cf, text="Featured", variable=self.v_featured).pack(side="left", padx=(0, 16))
         ttk.Checkbutton(cf, text="Hidden (don't show on website)", variable=self.v_hidden).pack(side="left")
 
         for v in (self.v_name, self.v_price, self.v_category, self.v_subcategory, self.v_opt_label, self.v_options,
-                  self.v_link, self.v_stock, self.v_featured, self.v_hidden):
+                  self.v_link, self.v_stock, self.v_soon, self.v_featured, self.v_hidden):
             v.trace_add("write", lambda *a: self.form_changed())
 
     def _build_store_form(self):
@@ -1801,6 +1806,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
     def status_text(self, p):
         if p.get("hidden"):
             return "hidden"
+        if p.get("coming_soon"):
+            return "coming soon"
         if not p.get("in_stock", True):
             return "sold out"
         return "★ featured" if p.get("featured") else "for sale"
@@ -1872,6 +1879,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.v_options.set(", ".join(p.get("options", [])))
         self.v_link.set(p.get("buy_link", ""))
         self.v_stock.set(bool(p.get("in_stock", True)))
+        self.v_soon.set(bool(p.get("coming_soon", False)))
         self.v_featured.set(bool(p.get("featured", False)))
         self.v_hidden.set(bool(p.get("hidden", False)))
         self.refresh_photos()
@@ -1895,6 +1903,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         p["options"] = [o.strip() for o in self.v_options.get().split(",") if o.strip()]
         p["buy_link"] = self.v_link.get().strip()
         p["in_stock"] = self.v_stock.get()
+        p["coming_soon"] = self.v_soon.get()
         p["featured"] = self.v_featured.get()
         p["hidden"] = self.v_hidden.get()
         self.update_row(self.current)

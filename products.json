@@ -57,7 +57,28 @@
       "in_stock": true,
       "featured": false,
       "hidden": false,
-      "subcategory": "keychains"
+      "subcategory": "keychains",
+      "coming_soon": false
+    },
+    {
+      "id": "desk-organizer",
+      "name": "Desk Organizer",
+      "price": 15.0,
+      "category": "decor",
+      "subcategory": "organizer",
+      "description": "",
+      "images": [
+        "images/desk-organizer-3.jpg",
+        "images/desk-organizer-1.jpg",
+        "images/desk-organizer-2.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "in_stock": false,
+      "featured": false,
+      "hidden": false,
+      "coming_soon": true
     }
   ],
   "timelapses": [

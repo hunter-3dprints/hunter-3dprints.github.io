@@ -64,6 +64,7 @@ Not sure if you've published something yet? Open the **Unpublished** tab. It lis
 - **Choices**: For things like colors: `Red, Black, Silk Gold`. Buyers pick one before ordering.
 - **Buy link**: See "Getting paid" below. Leave it empty to take orders by email.
 - **In stock**: Untick to show "Sold out".
+- **Coming soon**: Tick to show the item with a blue "Coming soon" badge so people can see what's next, but nobody can buy it or add it to their cart yet. Set the price to 0 to show "Price TBA". Untick it when the item is ready to sell.
 - **Featured**: Adds a "Featured" badge.
 - **Hidden**: Keeps the item in the editor but off the website. Use it for things you'll restock.
 
