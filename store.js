@@ -51,6 +51,23 @@
     return p.coming_soon && !Number(p.price) ? "Price TBA" : money(p.price);
   }
 
+  // "Original design" / "Community model by X" (with a link to the original page)
+  function safeUrl(u) {
+    u = String(u || "").trim();
+    if (!u) return "";
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    return /^https?:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
+  }
+
+  function creditHtml(p) {
+    if (p.model_source === "original") return "✏️ <b>Original design</b> — modeled by me";
+    if (p.model_source !== "community") return "";
+    const url = safeUrl(p.model_link);
+    const who = p.designer ? " by " + esc(p.designer) : "";
+    const link = url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">see the original</a>` : "";
+    return "🌍 <b>Community model</b>" + who + " — free design, printed by me" + link;
+  }
+
   function firstImage(p) {
     return (p.images && p.images[0]) || placeholder();
   }
@@ -130,6 +147,7 @@
           <div class="card-body">
             <h3>${esc(p.name)}</h3>
             <p class="price">${esc(priceText(p))}</p>
+            ${p.model_source === "original" ? `<p class="card-tag">Original design</p>` : ""}
           </div>
         </button>`;
     }).join("");
@@ -256,6 +274,9 @@
     $("m-category").textContent = [p.category, p.subcategory].filter(Boolean).join(" › ");
     $("m-name").textContent = p.name;
     $("m-price").textContent = priceText(p);
+    const credit = creditHtml(p);
+    $("m-credit").innerHTML = credit;
+    $("m-credit").hidden = !credit;
     $("m-desc").innerHTML = paragraphs(p.description);
 
     const opts = (p.options || []).filter(Boolean);

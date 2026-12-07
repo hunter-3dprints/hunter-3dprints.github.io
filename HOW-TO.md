@@ -63,6 +63,7 @@ Not sure if you've published something yet? Open the **Unpublished** tab. It lis
 - **Photos**: Click **Add photos…**. Big phone photos are shrunk automatically so the site stays fast. The ★ photo is the main one shown in the shop grid.
 - **Choices**: For things like colors: `Red, Black, Silk Gold`. Buyers pick one before ordering.
 - **Buy link**: See "Getting paid" below. Leave it empty to take orders by email.
+- **Model**: Who designed it. **I designed it** shows an "Original design" tag on the item. **Free community model** shows "Community model by (designer) · see the original" in the item popup, so fill in the **Designer** and **Link** boxes (most free licenses on Printables, Thingiverse and MakerWorld require credit, and some don't allow selling prints at all, so check the license first). **Don't say** shows nothing.
 - **In stock**: Untick to show "Sold out".
 - **Coming soon**: Tick to show the item with a blue "Coming soon" badge so people can see what's next, but nobody can buy it or add it to their cart yet. Set the price to 0 to show "Price TBA". Untick it when the item is ready to sell.
 - **Featured**: Adds a "Featured" badge.

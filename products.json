@@ -58,7 +58,53 @@
       "featured": false,
       "hidden": false,
       "subcategory": "keychains",
-      "coming_soon": false
+      "coming_soon": false,
+      "model_source": "",
+      "designer": "",
+      "model_link": ""
+    },
+    {
+      "id": "lowpoly-heart-keychain",
+      "name": "lowpoly heart keychain",
+      "price": 5.0,
+      "category": "Accessories",
+      "subcategory": "keychains",
+      "description": "",
+      "images": [
+        "images/lowpoly-heart-keychain-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "gearshifter",
+      "name": "gearshifter keychain",
+      "price": 10.0,
+      "category": "Accessories",
+      "subcategory": "keychains",
+      "description": "",
+      "images": [
+        "images/gearshifter-1.jpg",
+        "images/gearshifter-2.gif"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
     },
     {
       "id": "desk-organizer",
@@ -78,7 +124,52 @@
       "in_stock": false,
       "featured": false,
       "hidden": false,
-      "coming_soon": true
+      "coming_soon": true,
+      "model_source": "",
+      "designer": "",
+      "model_link": ""
+    },
+    {
+      "id": "skull-punisher",
+      "name": "Skull Punisher",
+      "price": 30.0,
+      "category": "decor",
+      "subcategory": "table decor",
+      "description": "",
+      "images": [
+        "images/skull-punisher-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "rubberband-launcher",
+      "name": "Rubberband Launcher",
+      "price": 10.0,
+      "category": "Toys",
+      "subcategory": "",
+      "description": "",
+      "images": [
+        "images/rubberband-launcher-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
     }
   ],
   "timelapses": [

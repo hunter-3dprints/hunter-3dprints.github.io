@@ -50,6 +50,9 @@ NEW_PRODUCT = {
     "options_label": "Color",
     "options": [],
     "buy_link": "",
+    "model_source": "",
+    "designer": "",
+    "model_link": "",
     "in_stock": True,
     "coming_soon": False,
     "featured": False,
@@ -1243,10 +1246,17 @@ class SetupDialog(tk.Toplevel):
 # ---------------------------------------------------------------------------
 # The app
 # ---------------------------------------------------------------------------
+MODEL_SOURCES = {
+    "": "Don't say",
+    "original": "I designed it",
+    "community": "Free community model",
+}
+
 ITEM_FIELDS = {
     "name": "name", "price": "price", "category": "category", "subcategory": "subcategory",
     "description": "description", "images": "photos", "options_label": "options label",
-    "options": "options", "buy_link": "payment link", "in_stock": "in stock", "coming_soon": "coming soon",
+    "options": "options", "buy_link": "payment link", "model_source": "model", "designer": "designer",
+    "model_link": "model link", "in_stock": "in stock", "coming_soon": "coming soon",
     "featured": "featured", "hidden": "hidden",
 }
 TL_FIELDS = {
@@ -1287,6 +1297,9 @@ def _field_changes(old, new, labels):
         label = labels.get(key, key)
         if isinstance(a, bool) or isinstance(b, bool):
             a, b = bool(a), bool(b)
+        if key == "model_source":
+            out.append(f"model: {MODEL_SOURCES.get(a or '', a)} → {MODEL_SOURCES.get(b or '', b)}")
+            continue
         if key == "price":
             out.append(f"price: {_money(a)} → {_money(b)}")
             continue
@@ -1588,6 +1601,9 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.v_soon = tk.BooleanVar()
         self.v_featured = tk.BooleanVar()
         self.v_hidden = tk.BooleanVar()
+        self.v_source = tk.StringVar()
+        self.v_designer = tk.StringVar()
+        self.v_model_link = tk.StringVar()
 
         r = 0
 
@@ -1667,6 +1683,24 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
                   style="Muted.TLabel").grid(row=r, column=1, sticky="w")
         r += 1
 
+        label("Model")
+        mf = ttk.Frame(self.form)
+        mf.grid(row=r, column=1, sticky="ew", pady=(10, 0))
+        mf.columnconfigure(4, weight=1)
+        ttk.Combobox(mf, textvariable=self.v_source, values=list(MODEL_SOURCES.values()),
+                     state="readonly", width=22).grid(row=0, column=0)
+        ttk.Label(mf, text="Designer:").grid(row=0, column=1, padx=(10, 4))
+        self.designer_entry = ttk.Entry(mf, textvariable=self.v_designer, width=16)
+        self.designer_entry.grid(row=0, column=2)
+        ttk.Label(mf, text="Link:").grid(row=0, column=3, padx=(10, 4))
+        self.model_link_entry = ttk.Entry(mf, textvariable=self.v_model_link)
+        self.model_link_entry.grid(row=0, column=4, sticky="ew")
+        r += 1
+        ttk.Label(self.form, text="For community models, credit the designer and link the original page "
+                                  "(Printables, Thingiverse, MakerWorld…) — most free licenses require it.",
+                  style="Muted.TLabel", wraplength=560, justify="left").grid(row=r, column=1, sticky="w")
+        r += 1
+
         cf = ttk.Frame(self.form)
         cf.grid(row=r, column=1, sticky="w", pady=(12, 0))
         ttk.Checkbutton(cf, text="In stock", variable=self.v_stock).pack(side="left", padx=(0, 16))
@@ -1675,7 +1709,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         ttk.Checkbutton(cf, text="Hidden (don't show on website)", variable=self.v_hidden).pack(side="left")
 
         for v in (self.v_name, self.v_price, self.v_category, self.v_subcategory, self.v_opt_label, self.v_options,
-                  self.v_link, self.v_stock, self.v_soon, self.v_featured, self.v_hidden):
+                  self.v_link, self.v_stock, self.v_soon, self.v_featured, self.v_hidden,
+                  self.v_source, self.v_designer, self.v_model_link):
             v.trace_add("write", lambda *a: self.form_changed())
 
     def _build_store_form(self):
@@ -1878,6 +1913,10 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.v_opt_label.set(p.get("options_label", "Color"))
         self.v_options.set(", ".join(p.get("options", [])))
         self.v_link.set(p.get("buy_link", ""))
+        self.v_source.set(MODEL_SOURCES.get(p.get("model_source", ""), MODEL_SOURCES[""]))
+        self.v_designer.set(p.get("designer", ""))
+        self.v_model_link.set(p.get("model_link", ""))
+        self.update_model_fields()
         self.v_stock.set(bool(p.get("in_stock", True)))
         self.v_soon.set(bool(p.get("coming_soon", False)))
         self.v_featured.set(bool(p.get("featured", False)))
@@ -1902,12 +1941,22 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         p["options_label"] = self.v_opt_label.get().strip() or "Option"
         p["options"] = [o.strip() for o in self.v_options.get().split(",") if o.strip()]
         p["buy_link"] = self.v_link.get().strip()
+        p["model_source"] = next((k for k, v in MODEL_SOURCES.items() if v == self.v_source.get()), "")
+        p["designer"] = self.v_designer.get().strip()
+        p["model_link"] = self.v_model_link.get().strip()
+        self.update_model_fields()
         p["in_stock"] = self.v_stock.get()
         p["coming_soon"] = self.v_soon.get()
         p["featured"] = self.v_featured.get()
         p["hidden"] = self.v_hidden.get()
         self.update_row(self.current)
         self.mark_dirty()
+
+    def update_model_fields(self):
+        """Designer + link only make sense for community models."""
+        state = "normal" if self.v_source.get() == MODEL_SOURCES["community"] else "disabled"
+        self.designer_entry.config(state=state)
+        self.model_link_entry.config(state=state)
 
     def on_desc_change(self, _e=None):
         if self.desc.edit_modified():

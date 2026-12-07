@@ -106,6 +106,10 @@ a { color: inherit; }
 .card.sold-out .card-img img { opacity: .55; }
 .card.coming-soon .card-img img { filter: saturate(.6); opacity: .85; }
 .price { font-weight: 700; color: var(--accent-dark); }
+.card-tag { margin: 6px 0 0; font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.credit { margin: -4px 0 14px; font-size: .9rem; color: var(--muted); }
+.credit b { color: var(--text); }
+.credit a { color: var(--accent-dark); }
 .empty { text-align: center; color: var(--muted); padding: 40px 0 80px; }
 
 /* ===== Sections ===== */
