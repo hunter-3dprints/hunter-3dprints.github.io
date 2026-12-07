@@ -82,8 +82,7 @@
     if (store.logo) {
       $("hero-logo").src = store.logo;
       $("hero-logo").alt = name;
-      $("hero-logo").hidden = false;
-      $("hero-title").classList.add("sr-only"); // the logo replaces the big title (still read by screen readers)
+      $("logo-band").hidden = false; // big logo sits just above the About section
     }
     $("hero-tagline").textContent = store.tagline || "";
     $("about-text").innerHTML = paragraphs(store.about);
