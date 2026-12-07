@@ -64,6 +64,35 @@
       "model_link": ""
     },
     {
+      "id": "whistle-keychain",
+      "name": "whistle keychain",
+      "price": 3.0,
+      "category": "Accessories",
+      "subcategory": "keychains",
+      "description": "",
+      "images": [
+        "images/whistle-keychain-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "white",
+        "black",
+        "grey",
+        "red",
+        "pink",
+        "purple",
+        "yellow"
+      ],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
       "id": "lowpoly-heart-keychain",
       "name": "lowpoly heart keychain",
       "price": 5.0,
@@ -94,6 +123,48 @@
       "images": [
         "images/gearshifter-1.jpg",
         "images/gearshifter-2.gif"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "fidget-knife-comb",
+      "name": "Fidget Knife/Comb",
+      "price": 10.0,
+      "category": "Toys",
+      "subcategory": "Fidget",
+      "description": "",
+      "images": [
+        "images/fidget-knife-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "",
+      "designer": "",
+      "model_link": "",
+      "in_stock": false,
+      "coming_soon": true,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "rubberband-launcher",
+      "name": "Rubberband Launcher",
+      "price": 10.0,
+      "category": "Toys",
+      "subcategory": "",
+      "description": "",
+      "images": [
+        "images/rubberband-launcher-1.jpg"
       ],
       "options_label": "Color",
       "options": [],
@@ -138,27 +209,6 @@
       "description": "",
       "images": [
         "images/skull-punisher-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
-      "featured": false,
-      "hidden": false
-    },
-    {
-      "id": "rubberband-launcher",
-      "name": "Rubberband Launcher",
-      "price": 10.0,
-      "category": "Toys",
-      "subcategory": "",
-      "description": "",
-      "images": [
-        "images/rubberband-launcher-1.jpg"
       ],
       "options_label": "Color",
       "options": [],
