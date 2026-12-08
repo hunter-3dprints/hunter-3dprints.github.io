@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="index.html" class="brand" id="brand">Shop admin</a>
+      <nav class="nav" id="admin-nav" hidden>
+        <a href="#orders" data-view="orders">Orders <span id="pending-count" class="count" hidden></span></a>
+        <a href="#items" data-view="items">Items</a>
+        <a href="index.html" target="_blank" rel="noopener">View shop ↗</a>
+        <a href="#" id="sign-out">Sign out</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap admin-main">
+    <p id="loading" class="note center">Loading…</p>
+
+    <!-- Owner sign-in -->
+    <section id="gate" class="auth-card" hidden>
+      <h2>Shop admin</h2>
+      <p class="note">Sign in with your <b>owner account</b>, the one the Store Editor uses for orders.</p>
+      <form id="gate-form">
+        <label class="field"><span>Email</span><input id="g-email" type="email" required autocomplete="username"></label>
+        <label class="field"><span>Password</span><input id="g-password" type="password" required autocomplete="current-password"></label>
+        <p id="g-error" class="error" hidden></p>
+        <button class="btn btn-primary btn-block" id="g-submit" type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <section id="not-owner" class="auth-card" hidden>
+      <h2>Not allowed</h2>
+      <p>This page is only for the shop owner. You're signed in as <b id="no-email"></b>.</p>
+      <button class="btn btn-outline btn-block" id="no-signout">Sign out</button>
+    </section>
+
+    <!-- ================= Orders ================= -->
+    <section id="orders-view" class="view" hidden>
+      <div class="admin-head">
+        <h2>Orders</h2>
+        <button class="btn btn-small" id="o-refresh">↻ Refresh</button>
+      </div>
+      <div class="filters" id="o-filters">
+        <button class="chip active" data-f="pending">Needs approval</button>
+        <button class="chip" data-f="approved">Waiting for payment</button>
+        <button class="chip" data-f="paid">Paid, to ship</button>
+        <button class="chip" data-f="open">All open</button>
+        <button class="chip" data-f="all">Everything</button>
+      </div>
+      <p id="o-msg" class="note" hidden></p>
+      <div id="o-list"></div>
+    </section>
+
+    <!-- ================= Items ================= -->
+    <section id="items-view" class="view" hidden>
+
+      <!-- Connect to GitHub (one time per device) -->
+      <div id="gh-connect" class="auth-card wide" hidden>
+        <h2>Connect to GitHub</h2>
+        <p class="note">Your items are stored in your GitHub repository, so this page needs a key that lets it save there.
+          You only do this once on each phone or computer.</p>
+        <ol class="steps">
+          <li>On GitHub, open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+          <li>Name it e.g. <i>Shop admin</i>, pick an expiration, and under <b>Repository access</b> choose <b>Only select repositories</b> → your store's repository.</li>
+          <li>Under <b>Permissions → Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else is needed.</li>
+          <li>Click <b>Generate token</b>, copy it and paste it below.</li>
+        </ol>
+        <form id="gh-form">
+          <label class="field"><span>Repository <em>(owner/name)</em></span><input id="gh-repo" required placeholder="your-name/your-repo" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Token</span><input id="gh-token" type="password" required placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" id="gh-remember" checked> Remember on this device</label>
+          <p id="gh-error" class="error" hidden></p>
+          <button class="btn btn-primary btn-block" id="gh-submit" type="submit">Connect</button>
+        </form>
+        <p class="note">The key is kept only in this browser and is sent only to GitHub. Only use this on your own devices.</p>
+      </div>
+
+      <!-- Item list -->
+      <div id="items-list-wrap" hidden>
+        <div class="admin-head">
+          <h2>Items</h2>
+          <div class="head-btns">
+            <button class="btn btn-small" id="i-reload" title="Reload from GitHub">↻</button>
+            <button class="btn btn-primary btn-small" id="i-new">＋ New item</button>
+          </div>
+        </div>
+        <input type="search" id="i-search" placeholder="Search items…" aria-label="Search items">
+        <p id="i-msg" class="note" hidden></p>
+        <div id="i-list" class="i-list"></div>
+        <p class="note">Changes go live on the website about a minute after you save. <a href="#" id="gh-disconnect">Disconnect GitHub on this device</a></p>
+      </div>
+
+      <!-- Item form -->
+      <form id="item-form" class="item-form" hidden>
+        <div class="admin-head">
+          <h2 id="f-title">Edit item</h2>
+          <button type="button" class="btn btn-small" id="f-back">← Back</button>
+        </div>
+
+        <label class="field"><span>Name</span><input id="f-name" required></label>
+        <div class="row2">
+          <label class="field"><span>Price</span><input id="f-price" inputmode="decimal" placeholder="0.00"></label>
+          <label class="field"><span>Category</span><input id="f-category" list="dl-cats"></label>
+          <label class="field"><span>Subcategory <em>(optional)</em></span><input id="f-subcategory" list="dl-subs"></label>
+        </div>
+        <datalist id="dl-cats"></datalist>
+        <datalist id="dl-subs"></datalist>
+
+        <label class="field"><span>Description</span><textarea id="f-description" rows="5"></textarea></label>
+
+        <div class="field">
+          <span>Photos <em>(the first one is shown in the shop)</em></span>
+          <div id="f-photos" class="photo-grid"></div>
+          <label class="btn btn-small add-photo">＋ Add photos<input type="file" id="f-files" accept="image/*" multiple hidden></label>
+        </div>
+
+        <div class="row2">
+          <label class="field"><span>Choices label</span><input id="f-opt-label" placeholder="Color"></label>
+          <label class="field grow"><span>Choices <em>(comma separated)</em></span><input id="f-options" placeholder="Red, Black, Silk Gold"></label>
+        </div>
+
+        <label class="field"><span>Buy link <em>(optional — PayPal payment link, Etsy…)</em></span><input id="f-buy-link" inputmode="url"></label>
+
+        <div class="row2">
+          <label class="field"><span>Model</span>
+            <select id="f-source">
+              <option value="">Don't say</option>
+              <option value="original">I designed it</option>
+              <option value="community">Free community model</option>
+            </select>
+          </label>
+          <label class="field community-only"><span>Designer</span><input id="f-designer"></label>
+          <label class="field grow community-only"><span>Link to original</span><input id="f-model-link" inputmode="url"></label>
+        </div>
+
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="f-in-stock"> In stock</label>
+          <label class="check"><input type="checkbox" id="f-coming-soon"> Coming soon</label>
+          <label class="check"><input type="checkbox" id="f-featured"> Featured</label>
+          <label class="check"><input type="checkbox" id="f-hidden"> Hidden</label>
+        </div>
+
+        <p id="f-error" class="error" hidden></p>
+        <div class="form-btns">
+          <button type="submit" class="btn btn-primary" id="f-save">Save &amp; publish</button>
+          <button type="button" class="btn btn-danger" id="f-delete">Delete item</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

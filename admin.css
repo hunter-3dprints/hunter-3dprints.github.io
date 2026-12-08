@@ -1,0 +1,96 @@
+/* Styles for the shop admin page (admin.html) — builds on style.css */
+
+.admin-main { padding-top: 28px; padding-bottom: 80px; max-width: 880px; }
+.center { text-align: center; }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.admin-head h2 { margin: 0; }
+.head-btns { display: flex; gap: 8px; }
+.auth-card h2 { margin-top: 0; }
+.auth-card.wide { max-width: 640px; }
+.steps { padding-left: 20px; line-height: 1.55; }
+.steps li { margin: 6px 0; }
+.check { display: inline-flex; align-items: center; gap: 8px; margin: 8px 18px 8px 0; font-weight: 500; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+.btn-small { padding: 7px 14px; font-size: .9rem; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.btn-primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.btn-danger { color: #b42318; border-color: #f4c7c2; }
+.btn-danger:hover { background: #fef3f2; }
+.btn:disabled { opacity: .6; cursor: default; }
+
+.count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent);
+         color: #fff; font-size: .75rem; font-weight: 700; text-align: center; line-height: 20px; }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50; max-width: min(560px, 92vw);
+         background: #1f1d1a; color: #fff; padding: 12px 18px; border-radius: 12px; box-shadow: var(--shadow); font-weight: 500; }
+.toast.bad { background: #b42318; }
+
+/* ----- Orders ----- */
+#o-filters { margin-bottom: 14px; }
+.order { padding: 0; overflow: hidden; }
+.order-toggle { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left;
+                padding: 16px 18px; cursor: pointer; }
+.order-toggle:hover { background: #fcfbf9; }
+.order-right { text-align: right; }
+.order.open .order-toggle { border-bottom: 1px solid var(--line); }
+.order-body { padding: 6px 18px 18px; }
+.order-body p { margin: 8px 0; }
+.addr { white-space: pre-wrap; background: var(--bg); padding: 8px 12px; border-radius: 8px; }
+.warn { color: #b54708; font-size: .9rem; }
+.approve-form { margin: 16px 0 6px; padding: 14px 16px; background: #f6fbf8; border: 1px solid #cfe9db; border-radius: 12px; }
+.approve-form h3 { margin: 0 0 4px; font-size: 1rem; }
+.order-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.order-actions a.btn { text-decoration: none; }
+
+/* ----- Item list ----- */
+#i-search { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 9px 14px; border-radius: 999px;
+             border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: .95rem; }
+#i-search:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.i-list { display: flex; flex-direction: column; gap: 8px; }
+.i-row { display: flex; align-items: stretch; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.i-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; font: inherit;
+          color: inherit; text-align: left; padding: 10px 12px; cursor: pointer; }
+.i-open:hover { background: #fcfbf9; }
+.i-open img, .i-noimg { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--bg);
+                        display: grid; place-items: center; font-size: 1.5rem; }
+.i-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.i-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.i-info .note { margin: 2px 0 0; }
+.i-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.i-move { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+.i-move button { flex: 1; border: 0; background: none; cursor: pointer; padding: 0 12px; color: var(--muted); font-size: .8rem; }
+.i-move button:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.i-move button:disabled { opacity: .25; cursor: default; }
+.tag { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ecfdf3; color: #067647; white-space: nowrap; }
+.tag.out, .tag.hidden { background: #f2f4f7; color: #475467; }
+.tag.soon { background: #eef2ff; color: #3b5bdb; }
+.tag.featured { background: #fff1eb; color: var(--accent-dark); }
+
+/* ----- Item form ----- */
+.item-form { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px 22px; }
+.item-form select, .item-form input, .item-form textarea { width: 100%; box-sizing: border-box; }
+.item-form .check input { width: 18px; flex-shrink: 0; }
+.field select { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; background: #fff; }
+.row2 { display: flex; gap: 12px; flex-wrap: wrap; }
+.row2 > .field { flex: 1 1 160px; }
+.row2 > .field.grow { flex: 2 1 240px; }
+.checks { margin: 6px 0 10px; }
+.form-btns { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.photo-grid { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
+.ph { position: relative; width: 104px; height: 104px; border-radius: 10px; overflow: hidden; border: 2px solid transparent; }
+.ph.main { border-color: var(--accent); }
+.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph button { position: absolute; top: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; cursor: pointer;
+             background: rgba(0,0,0,.6); color: #fff; font-size: .85rem; line-height: 28px; padding: 0; }
+.ph button[data-ph="main"] { left: 4px; }
+.ph .ph-del { right: 4px; }
+.ph-main { position: absolute; left: 4px; bottom: 4px; background: var(--accent); color: #fff; font-size: .7rem;
+           font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.add-photo { display: inline-block; }
+
+@media (max-width: 720px) {
+  .admin-main { padding-top: 18px; }
+  .item-form { padding: 16px; }
+  .ph { width: 88px; height: 88px; }
+}

@@ -11,6 +11,7 @@
 | `index.html`, `style.css`, `store.js` | The website itself. |
 | `timelapses.html`, `timelapses.js` | The timelapse gallery page. |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
+| `admin.html`, `admin.js`, `admin.css` | Your private admin page (orders + items from your phone). |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
 
 The `.exe` never gets uploaded to your website (`.gitignore` leaves it out).
@@ -160,6 +161,28 @@ The editor stays signed in to your owner account between launches. Check the **O
 - **Matching payments:** customers are asked to put their order number (e.g. `#4EE29F`) in the PayPal note, so you can match payments to orders.
 - **Turning it off:** untick the box in **⚙ Set up online orders** and Publish. The shop goes back to PayPal/email buttons, and your past orders stay in Firebase.
 - **Password resets:** customers can click "Forgot your password?". Firebase emails them a reset link.
+
+## Admin page (manage the shop from your phone)
+
+Your website has a private admin page that only you can use:
+
+**https://hunter-3dprints.github.io/website-demo/admin.html**
+
+Bookmark it (or "Add to Home Screen" on your phone). It isn't linked anywhere on the shop.
+
+**Orders tab.** Sign in with your **owner account** (the one the Store Editor uses for orders). You can approve orders (the PayPal.me link fills in for you), mark them paid or shipped with tracking, decline, email the customer or delete. It's the same as the editor's Orders tab. Anyone else who signs in just sees "Not allowed", and the database refuses them anyway.
+
+**Items tab.** Add, edit, reorder and delete items, and upload photos straight from your phone's camera roll. **Save & publish** puts the change live on the website in about a minute.
+
+The first time on each phone or computer, the Items tab asks you to connect to GitHub. Follow the steps on the page to make a **fine-grained token**:
+- **Repository access:** only your store's repository.
+- **Permissions:** **Contents** set to **Read and write**, nothing else.
+
+The key is saved only in that browser. If you lose a phone, delete the token on GitHub (Settings → Developer settings → Fine-grained tokens) and it stops working immediately. When the token expires, tap **Disconnect GitHub on this device** and connect with a new one.
+
+**Using both the admin page and the Store Editor is fine.** The editor downloads your admin-page changes when it opens and again whenever you click Publish. It combines them item by item, so nothing gets overwritten. If you edit the same item in both places, both edits are kept. Where you changed the same field in both places, the editor's version wins.
+
+Timelapses, logos and store settings are still edited in the Store Editor.
 
 ## Customizing the look
 Open `style.css` in Notepad. The colors at the top control the whole site.

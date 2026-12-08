@@ -75,6 +75,24 @@ export async function cancelOrder(id) {
   await F.updateDoc(F.doc(db, "orders", id), { status: "cancelled", updated: F.serverTimestamp() });
 }
 
+// ----- Owner only (admin page). The database rules refuse these for anyone else. -----
+export async function allOrders() {
+  const snap = await F.getDocs(F.collection(db, "orders"));
+  const list = snap.docs.map((d) => {
+    const o = d.data();
+    return { ...o, id: d.id, created: o.created?.toDate?.() || null, updated: o.updated?.toDate?.() || null };
+  });
+  return list.sort((a, b) => (b.created || 0) - (a.created || 0));
+}
+
+export async function updateOrder(id, fields) {
+  await F.updateDoc(F.doc(db, "orders", id), { ...fields, updated: F.serverTimestamp() });
+}
+
+export async function deleteOrder(id) {
+  await F.deleteDoc(F.doc(db, "orders", id));
+}
+
 // Turns Firebase error codes into plain English
 export function friendlyError(e) {
   const code = (e && e.code) || "";

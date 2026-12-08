@@ -69,7 +69,10 @@ def load_data():
     if not os.path.exists(DATA_FILE):
         return {"store": {"name": "My 3D Print Shop", "currency_symbol": "$", "links": []}, "products": []}
     with open(DATA_FILE, encoding="utf-8") as f:
-        data = json.load(f)
+        return fill_defaults(json.load(f))
+
+
+def fill_defaults(data):
     data.setdefault("store", {})
     data.setdefault("products", [])
     data.setdefault("timelapses", [])
@@ -152,7 +155,7 @@ def start_preview_server():
 # ---------------------------------------------------------------------------
 # Git helpers
 # ---------------------------------------------------------------------------
-def git(*args):
+def git(*args, timeout=300):
     """Run a git command in the site folder. Returns (ok, output)."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -160,13 +163,122 @@ def git(*args):
         r = subprocess.run(
             ["git", *args], cwd=SITE_DIR, capture_output=True, text=True,
             encoding="utf-8", errors="replace",
-            env=env, creationflags=flags, timeout=300,
+            env=env, creationflags=flags, timeout=timeout,
         )
     except FileNotFoundError:
         return False, "Git is not installed. Get it from https://git-scm.com/download/win"
     except subprocess.TimeoutExpired:
-        return False, "Git took too long (over 5 minutes)."
+        return False, f"Git took too long (over {timeout} seconds)."
     return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+
+# ---------------------------------------------------------------------------
+# Staying in step with the admin page
+# (items edited on the website's admin page are saved straight to GitHub)
+# ---------------------------------------------------------------------------
+def _json_at(ref):
+    ok, txt = git("show", f"{ref}:products.json")
+    if not ok:
+        return None
+    try:
+        return json.loads(txt)
+    except ValueError:
+        return None
+
+
+def merge_store_data(base, ours, theirs):
+    """Three-way merge of products.json, item by item (and field by field).
+    base = last version both sides had, ours = this computer, theirs = GitHub."""
+    out = dict(ours)
+    for k in set(base) | set(ours) | set(theirs):
+        if k == "products":
+            continue
+        if ours.get(k) == base.get(k):          # not changed here -> take GitHub's
+            if k in theirs:
+                out[k] = theirs[k]
+            else:
+                out.pop(k, None)
+
+    def key(p):
+        return p.get("id") or slugify(p.get("name"))
+    B = {key(p): p for p in base.get("products", [])}
+    O = {key(p): p for p in ours.get("products", [])}
+    T = {key(p): p for p in theirs.get("products", [])}
+
+    def pick(k):
+        b, o, t = B.get(k), O.get(k), T.get(k)
+        if o is not None and t is not None:
+            if o == t or t == b or b is None:
+                return o
+            if o == b:
+                return t
+            m = dict(o)                           # both changed: combine field by field
+            for f in set(o) | set(t):
+                if o.get(f) == b.get(f):
+                    if f in t:
+                        m[f] = t[f]
+                    else:
+                        m.pop(f, None)
+            return m
+        if o is not None:                         # gone on GitHub
+            return None if (b is not None and o == b) else o
+        if t is not None:                         # gone here
+            return None if (b is not None and t == b) else t
+        return None
+
+    ours_order = list(O)
+    if [k for k in ours_order if k in B] == [k for k in B if k in O]:   # order not changed here
+        order = list(T) + [k for k in ours_order if k not in T]
+    else:
+        order = ours_order + [k for k in T if k not in O]
+    products, seen = [], set()
+    for k in order:
+        if k in seen:
+            continue
+        seen.add(k)
+        p = pick(k)
+        if p is not None:
+            products.append(p)
+    out["products"] = products
+    return out
+
+
+def sync_with_github(log=lambda s: None):
+    """Brings in changes published from somewhere else (the admin page) and combines them
+    with the changes on this computer. Returns (changed, problem_message)."""
+    if not os.path.isdir(os.path.join(SITE_DIR, ".git")) or not git("remote", "get-url", "origin")[0]:
+        return False, ""
+    ok, out = git("fetch", "origin", "main", timeout=40)
+    if not ok:
+        if "couldn't find remote ref" in out.lower():
+            return False, ""          # nothing published yet
+        return False, "Couldn't check GitHub for new changes (offline?)."
+    if git("merge-base", "--is-ancestor", "origin/main", "HEAD")[0]:
+        return False, ""              # nothing new on GitHub
+
+    log("Getting changes made on the admin page…")
+    git("add", "-A")
+    if git("status", "--porcelain")[1].strip():
+        git("commit", "-m", "Store update " + datetime.now().strftime("%Y-%m-%d %H:%M"))
+    ok, base_sha = git("merge-base", "HEAD", "origin/main")
+    if not ok:
+        # First publish onto a repository that was made on github.com (e.g. with a README)
+        ok, out = git("merge", "--no-edit", "--allow-unrelated-histories", "-X", "ours", "origin/main")
+        return ok, "" if ok else "Couldn't combine with GitHub:\n" + out
+    base, ours, theirs = _json_at(base_sha.strip()), _json_at("HEAD"), _json_at("origin/main")
+    ok, out = git("merge", "--no-edit", "-X", "ours", "origin/main")
+    if not ok:
+        git("merge", "--abort")
+        return False, "Couldn't combine with GitHub:\n" + out
+    if base is not None and ours is not None and theirs is not None:
+        merged = merge_store_data(base, ours, theirs)
+        if merged != _json_at("HEAD"):
+            with open(DATA_FILE, "w", encoding="utf-8") as f:
+                json.dump(merged, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            git("add", "products.json")
+            git("commit", "-m", "Combine item changes from the admin page")
+    return True, ""
 
 
 # ---------------------------------------------------------------------------
@@ -1364,7 +1476,7 @@ class ChangesMixin:
 
         ok, txt = git("show", f"{ref}:products.json")
         try:
-            live = json.loads(txt) if ok else {}
+            live = fill_defaults(json.loads(txt)) if ok else {}
         except ValueError:
             live = {}
         cur = self.data
@@ -1479,6 +1591,11 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.geometry("1080x720")
         self.minsize(900, 600)
 
+        self.sync_problem = ""
+        try:
+            _, self.sync_problem = sync_with_github()
+        except Exception as e:   # never stop the editor from opening
+            self.sync_problem = f"Couldn't check GitHub for new changes: {e}"
         try:
             self.data = load_data()
         except Exception as e:
@@ -1501,6 +1618,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
 
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.bind_all("<Control-s>", lambda e: self.save())
+        if self.sync_problem:
+            self.status.config(text="⚠ " + self.sync_problem.splitlines()[0])
 
     # ---------- look ----------
     def _style(self):
@@ -2202,6 +2321,28 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         git("config", "user.email", email.strip())
         return True
 
+    def reload_data(self):
+        """Reloads products.json after changes came in from GitHub (admin page)."""
+        cur_id = self.data["products"][self.current].get("id") if self.current is not None and \
+            self.current < len(self.data["products"]) else None
+        fresh = load_data()
+        self.data.clear()
+        self.data.update(fresh)
+        self.refresh_list()
+        ids = [p.get("id") for p in self.data["products"]]
+        if self.data["products"]:
+            self.select(ids.index(cur_id) if cur_id in ids else 0)
+        else:
+            self.current = None
+            self.show_form(False)
+        try:
+            self.tl_refresh()
+        except Exception:
+            pass
+        self.dirty = False
+        self.title("Store Editor")
+        self.refresh_changes()
+
     def on_close(self):
         if self.dirty:
             ans = messagebox.askyesnocancel("Store Editor", "Save your changes before closing?")
@@ -2227,6 +2368,8 @@ class PublishWindow(tk.Toplevel):
         self.log.pack(fill="both", expand=True, padx=14, pady=10)
         self.close_btn = ttk.Button(self, text="Close", command=self.destroy, state="disabled")
         self.close_btn.pack(pady=(0, 12))
+        self.grab_set()                # no editing while publishing
+        self.synced = False
         self.messages = queue.Queue()  # worker thread -> window (tkinter isn't thread-safe)
         threading.Thread(target=self.run, daemon=True).start()
         self.poll()
@@ -2241,7 +2384,10 @@ class PublishWindow(tk.Toplevel):
                     self.title("Published!" if kind == "ok" else "Publish failed")
                     self.close_btn.config(state="normal")
                     try:
-                        self.master.refresh_changes()
+                        if self.synced:
+                            self.master.reload_data()
+                        else:
+                            self.master.refresh_changes()
                     except Exception:
                         pass
                     return
@@ -2267,6 +2413,13 @@ class PublishWindow(tk.Toplevel):
                 return self.finish(False, "✗ Couldn't save the update:\n" + out)
         else:
             self.write("No new changes since last publish — pushing anyway in case the last one didn't go through.")
+
+        synced, problem = sync_with_github(self.write)
+        if problem:
+            return self.finish(False, "✗ " + problem)
+        if synced:
+            self.synced = True
+            self.write("✓ Combined with changes made on the admin page.")
 
         self.write("Uploading to GitHub…")
         ok, out = git("push", "-u", "origin", "main")
