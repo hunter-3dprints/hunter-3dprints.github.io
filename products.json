@@ -224,6 +224,22 @@
   ],
   "timelapses": [
     {
+      "title": "whistle keychain",
+      "description": "",
+      "video": "videos/whistle-keychain-1.mp4",
+      "youtube": "",
+      "product": "whistle-keychain",
+      "hidden": false
+    },
+    {
+      "title": "gearshift keychain",
+      "description": "",
+      "video": "videos/gearshift-keychain-1.mp4",
+      "youtube": "",
+      "product": "gearshifter",
+      "hidden": false
+    },
+    {
       "title": "foger vapecase timelapse",
       "description": "vape case i printed for a friend",
       "video": "videos/foger-vape-case-timelapse-1.mp4",
