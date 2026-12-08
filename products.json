@@ -66,9 +66,9 @@
     {
       "id": "whistle-keychain",
       "name": "whistle keychain",
-      "price": 3.0,
-      "category": "Accessories",
-      "subcategory": "keychains",
+      "price": 2.0,
+      "category": "keychains",
+      "subcategory": "standard",
       "description": "",
       "images": [
         "images/whistle-keychain-1.jpg"
@@ -95,9 +95,9 @@
     {
       "id": "lowpoly-heart-keychain",
       "name": "lowpoly heart keychain",
-      "price": 5.0,
-      "category": "Accessories",
-      "subcategory": "keychains",
+      "price": 2.0,
+      "category": "keychains",
+      "subcategory": "standard",
       "description": "",
       "images": [
         "images/lowpoly-heart-keychain-1.jpg"
@@ -116,9 +116,9 @@
     {
       "id": "gearshifter",
       "name": "gearshifter keychain",
-      "price": 10.0,
-      "category": "Accessories",
-      "subcategory": "keychains",
+      "price": 5.0,
+      "category": "keychains",
+      "subcategory": "interactive",
       "description": "",
       "images": [
         "images/gearshifter-1.jpg",
@@ -136,53 +136,11 @@
       "hidden": false
     },
     {
-      "id": "fidget-knife-comb",
-      "name": "Fidget Knife/Comb",
-      "price": 10.0,
-      "category": "Toys",
-      "subcategory": "Fidget",
-      "description": "",
-      "images": [
-        "images/fidget-knife-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
-      "featured": false,
-      "hidden": false
-    },
-    {
-      "id": "rubberband-launcher",
-      "name": "Rubberband Launcher",
-      "price": 10.0,
-      "category": "Toys",
-      "subcategory": "",
-      "description": "",
-      "images": [
-        "images/rubberband-launcher-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
-      "featured": false,
-      "hidden": false
-    },
-    {
       "id": "desk-organizer",
       "name": "Desk Organizer",
-      "price": 15.0,
+      "price": 10.0,
       "category": "decor",
-      "subcategory": "organizer",
+      "subcategory": "desk / shelf",
       "description": "",
       "images": [
         "images/desk-organizer-3.jpg",
@@ -203,9 +161,9 @@
     {
       "id": "skull-punisher",
       "name": "Skull Punisher",
-      "price": 30.0,
+      "price": 25.0,
       "category": "decor",
-      "subcategory": "table decor",
+      "subcategory": "desk / shelf",
       "description": "",
       "images": [
         "images/skull-punisher-1.jpg"
