@@ -50,7 +50,7 @@
       "price": 2.0,
       "category": "keychains",
       "subcategory": "standard",
-      "description": "",
+      "description": "• Red: Classic romantic love, deep affection, and passion.\n• Pink: Playful affection, crushes, sweetness, or \"warm fuzzies\".\n• Yellow: Joy, happiness, sunshine, and upbeat friendship.\n• Blue: Trust, loyalty, calmness, support, or a steady bond.\n• White: Purity, peace, clean aesthetics, or remembrance and grief.\n• Black: Dark humor, edgy aesthetics, grief, or sorrow.",
       "images": [
         "images/lowpoly-heart-keychain-1.jpg"
       ],
@@ -60,7 +60,8 @@
         "black",
         "blue",
         "white",
-        "yellow"
+        "yellow",
+        "pink"
       ],
       "buy_link": "",
       "model_source": "original",
@@ -128,50 +129,6 @@
       "model_link": "https://www.printables.com/model/1340477-print-in-place-gear-shift-fidget-toy",
       "in_stock": true,
       "coming_soon": false,
-      "featured": false,
-      "hidden": false
-    },
-    {
-      "id": "desk-organizer",
-      "name": "Desk Organizer",
-      "price": 10.0,
-      "category": "decor",
-      "subcategory": "desk / shelf",
-      "description": "",
-      "images": [
-        "images/desk-organizer-3.jpg",
-        "images/desk-organizer-1.jpg",
-        "images/desk-organizer-2.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "in_stock": false,
-      "featured": false,
-      "hidden": false,
-      "coming_soon": true,
-      "model_source": "",
-      "designer": "",
-      "model_link": ""
-    },
-    {
-      "id": "skull-punisher",
-      "name": "Skull Punisher",
-      "price": 25.0,
-      "category": "decor",
-      "subcategory": "desk / shelf",
-      "description": "",
-      "images": [
-        "images/skull-punisher-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
       "featured": false,
       "hidden": false
     }
