@@ -30,6 +30,57 @@
   },
   "products": [
     {
+      "id": "whistle-keychain",
+      "name": "whistle keychain",
+      "price": 1.0,
+      "category": "keychains",
+      "subcategory": "standard",
+      "description": "",
+      "images": [
+        "images/whistle-keychain-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "white",
+        "black"
+      ],
+      "buy_link": "",
+      "model_source": "community",
+      "designer": "Jonas Daehnert",
+      "model_link": "https://www.printables.com/model/495173-flat-pocket-whistle",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "lowpoly-heart-keychain",
+      "name": "lowpoly heart keychain",
+      "price": 2.0,
+      "category": "keychains",
+      "subcategory": "standard",
+      "description": "",
+      "images": [
+        "images/lowpoly-heart-keychain-1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "red",
+        "black",
+        "blue",
+        "white",
+        "yellow"
+      ],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
       "price": 5.0,
@@ -59,59 +110,9 @@
       "hidden": false,
       "subcategory": "keychains",
       "coming_soon": false,
-      "model_source": "",
+      "model_source": "original",
       "designer": "",
       "model_link": ""
-    },
-    {
-      "id": "whistle-keychain",
-      "name": "whistle keychain",
-      "price": 2.0,
-      "category": "keychains",
-      "subcategory": "standard",
-      "description": "",
-      "images": [
-        "images/whistle-keychain-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [
-        "white",
-        "black",
-        "grey",
-        "red",
-        "pink",
-        "purple",
-        "yellow"
-      ],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
-      "featured": false,
-      "hidden": false
-    },
-    {
-      "id": "lowpoly-heart-keychain",
-      "name": "lowpoly heart keychain",
-      "price": 2.0,
-      "category": "keychains",
-      "subcategory": "standard",
-      "description": "",
-      "images": [
-        "images/lowpoly-heart-keychain-1.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
-      "featured": false,
-      "hidden": false
     },
     {
       "id": "gearshifter",
@@ -125,13 +126,17 @@
         "images/gearshifter-2.gif"
       ],
       "options_label": "Color",
-      "options": [],
+      "options": [
+        "white",
+        "black",
+        "red"
+      ],
       "buy_link": "",
-      "model_source": "",
-      "designer": "",
-      "model_link": "",
-      "in_stock": false,
-      "coming_soon": true,
+      "model_source": "community",
+      "designer": "Jerryie",
+      "model_link": "https://www.printables.com/model/1340477-print-in-place-gear-shift-fidget-toy",
+      "in_stock": true,
+      "coming_soon": false,
       "featured": false,
       "hidden": false
     },
