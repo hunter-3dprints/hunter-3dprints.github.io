@@ -2,21 +2,12 @@
   "store": {
     "name": "Hunter's 3D Printing Shop",
     "tagline": "3D printed decor, gadgets and gifts to order.",
-    "about": "Located in Cullman AL, \n\nIf your local just request a meet up! \n\nCustom colors are usually possible but may require extra time to locate & acquire the custom color if possible — just ask!\n\nCOMING SOON - If your out of county/state shipping costs will vary on distance!",
+    "about": "Located in Cullman AL, \n\nIf your local just request a meet up! \n\nCustom colors are usually possible but may require extra time to locate & acquire the custom color (if possible) — just ask!",
     "contact_email": "hunter.3dprints@yahoo.com",
     "currency_symbol": "$",
     "currency_code": "USD",
     "paypal_me": "paypal.me/hunter1021",
-    "links": [
-      {
-        "label": "Instagram",
-        "url": ""
-      },
-      {
-        "label": "Etsy",
-        "url": ""
-      }
-    ],
+    "links": [],
     "accounts_enabled": true,
     "firebase": {
       "apiKey": "AIzaSyB_80EByNY-aPSi6HWIHyp7fbt0PadRP6Q",
@@ -34,7 +25,7 @@
       "name": "whistle keychain",
       "price": 1.0,
       "category": "keychains",
-      "subcategory": "standard",
+      "subcategory": "interactive",
       "description": "",
       "images": [
         "images/whistle-keychain-1.jpg"
@@ -84,7 +75,7 @@
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
       "price": 5.0,
-      "category": "Accessories",
+      "category": "keychains",
       "description": "long nails, or no nails? NO PROBLEM GET YOU A TAB LIFTER",
       "images": [
         "images/can-tab-lifter-7.jpg",
@@ -108,7 +99,7 @@
       "in_stock": true,
       "featured": false,
       "hidden": false,
-      "subcategory": "keychains",
+      "subcategory": "interactive",
       "coming_soon": false,
       "model_source": "original",
       "designer": "",
