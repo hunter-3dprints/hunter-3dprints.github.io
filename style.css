@@ -108,6 +108,7 @@ a { color: inherit; }
 .card.coming-soon .card-img img { filter: saturate(.6); opacity: .85; }
 .price { font-weight: 700; color: var(--accent-dark); }
 .card-tag { margin: 6px 0 0; font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.options-text { margin: 0 0 14px; font-size: .95rem; }
 .credit { margin: -4px 0 14px; font-size: .9rem; color: var(--muted); }
 .credit b { color: var(--text); }
 .credit a { color: var(--accent-dark); }

@@ -6,7 +6,7 @@
     "contact_email": "hunter.3dprints@yahoo.com",
     "currency_symbol": "$",
     "currency_code": "USD",
-    "paypal_me": "paypal.me/hunter1021",
+    "paypal_me": "",
     "links": [],
     "accounts_enabled": true,
     "firebase": {
@@ -17,7 +17,9 @@
       "owner_uid": "iNqkU6FjuqbFld3eneR6OjYDQNh1"
     },
     "logo": "images/logo.png",
-    "icon": "images/logo-icon.png"
+    "icon": "images/logo-icon.png",
+    "catalog_mode": true,
+    "catalog_show_prices": true
   },
   "products": [
     {

@@ -10,6 +10,9 @@
   let activeSub = "All";
   let current = null; // product open in the popup
   let ordersOn = false; // true when accounts + online orders are switched on
+  // Catalog mode: items are shown, but nothing can be bought (no cart, no Buy/PayPal buttons)
+  const catalog = () => !!store.catalog_mode;
+  const showPrices = () => !catalog() || store.catalog_show_prices !== false;
   let backend = null;   // backend.js module (Firebase)
   let user = null;      // signed-in customer
 
@@ -48,6 +51,7 @@
 
   // Price text; coming-soon items without a price yet say "Price TBA"
   function priceText(p) {
+    if (!showPrices()) return "";
     return p.coming_soon && !Number(p.price) ? "Price TBA" : money(p.price);
   }
 
@@ -85,6 +89,10 @@
       $("logo-band").hidden = false; // big logo sits just above the About section
     }
     $("hero-tagline").textContent = store.tagline || "";
+    if (catalog()) {
+      $("nav-shop").textContent = "Catalog";
+      $("hero-btn").textContent = "Browse the catalog";
+    }
     $("about-text").innerHTML = paragraphs(store.about);
     $("footer-text").textContent = "© " + new Date().getFullYear() + " " + name;
 
@@ -145,7 +153,7 @@
           </div>
           <div class="card-body">
             <h3>${esc(p.name)}</h3>
-            <p class="price">${esc(priceText(p))}</p>
+            ${priceText(p) ? `<p class="price">${esc(priceText(p))}</p>` : ""}
             ${p.model_source === "original" ? `<p class="card-tag">Original design</p>` : ""}
           </div>
         </button>`;
@@ -189,6 +197,20 @@
     btn.classList.add("btn-primary");
     note.textContent = "";
     alt.hidden = true;
+
+    if (catalog()) {
+      // Catalog: no buying, just a way to ask about the item
+      btn.hidden = !store.contact_email;
+      if (store.contact_email) {
+        btn.textContent = "✉ Ask about this item";
+        btn.href = "mailto:" + store.contact_email + "?subject=" + encodeURIComponent("Question about: " + p.name);
+        btn.target = "_self";
+      }
+      if (p.coming_soon) note.textContent = "Coming soon!";
+      else if (p.in_stock === false) note.textContent = "Currently out of stock.";
+      return;
+    }
+    btn.hidden = false;
 
     if (p.coming_soon) {
       btn.textContent = "Coming soon";
@@ -273,6 +295,7 @@
     $("m-category").textContent = [p.category, p.subcategory].filter(Boolean).join(" › ");
     $("m-name").textContent = p.name;
     $("m-price").textContent = priceText(p);
+    $("m-price").hidden = !priceText(p);
     const credit = creditHtml(p);
     $("m-credit").innerHTML = credit;
     $("m-credit").hidden = !credit;
@@ -282,6 +305,14 @@
     $("m-options-wrap").hidden = opts.length === 0;
     $("m-options-wrap").querySelector("span").textContent = p.options_label || "Option";
     $("m-options").innerHTML = opts.map((o) => `<option>${esc(o)}</option>`).join("");
+    if (catalog()) {
+      // Nothing to choose when you can't buy: list the choices as text instead
+      $("m-options-wrap").hidden = true;
+      $("m-options-text").hidden = opts.length === 0;
+      $("m-options-text").innerHTML = `<b>${esc(p.options_label || "Options")}:</b> ${opts.map(esc).join(", ")}`;
+    } else {
+      $("m-options-text").hidden = true;
+    }
 
     updateBuyButton();
     $("m-watch").hidden = !timelapses.some((t) => t.product && t.product === p.id);
@@ -572,7 +603,7 @@
       renderFilters();
       renderGrid();
       renderTimelapses();
-      if (store.accounts_enabled && store.firebase && store.firebase.apiKey) enableOrders();
+      if (!catalog() && store.accounts_enabled && store.firebase && store.firebase.apiKey) enableOrders();
 
       // Open a product directly from a shared link like  yoursite/#item-dragon
       const m = location.hash.match(/^#item-(.+)$/);

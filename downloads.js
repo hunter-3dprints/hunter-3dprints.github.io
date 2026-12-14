@@ -181,6 +181,7 @@
       $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(store.icon)}" alt="">` : "") +
         `<span>${esc(name)}</span>`;
       $("footer-text").textContent = "© " + new Date().getFullYear() + " " + name;
+      if (store.catalog_mode) document.querySelector('.nav a[href="index.html#shop"]').textContent = "Catalog";
       $("nav-timelapses").hidden = !(data.timelapses || []).some((t) => !t.hidden && (t.video || t.youtube));
       if (downloads.length) {
         $("dl-count").textContent = downloads.length + (downloads.length === 1 ? " free download" : " free downloads") +

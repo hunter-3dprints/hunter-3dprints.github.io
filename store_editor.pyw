@@ -1724,7 +1724,7 @@ STORE_FIELDS = {
     "name": "shop name", "tagline": "tagline", "about": "about text", "contact_email": "contact email",
     "currency_symbol": "currency symbol", "currency_code": "currency code", "paypal_me": "PayPal.me",
     "links": "links", "accounts_enabled": "online orders", "firebase": "Firebase setup",
-    "logo": "logo", "icon": "small logo",
+    "logo": "logo", "icon": "small logo", "catalog_mode": "catalog only", "catalog_show_prices": "show prices",
 }
 
 
@@ -2218,8 +2218,35 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
                   self.v_source, self.v_designer, self.v_model_link):
             v.trace_add("write", lambda *a: self.form_changed())
 
+    def _scrollable(self, parent):
+        """A frame inside `parent` that scrolls (mouse wheel or scrollbar) when it's taller than the window."""
+        canvas = tk.Canvas(parent, highlightthickness=0, borderwidth=0, background=ttk.Style(self).lookup("TFrame", "background") or None)
+        sb = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas)
+        win = canvas.create_window(0, 0, window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=sb.set)
+        canvas.pack(side="left", fill="both", expand=True)
+
+        def update(_e=None):
+            canvas.configure(scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
+            canvas.itemconfigure(win, width=canvas.winfo_width())
+            if inner.winfo_reqheight() > canvas.winfo_height() + 2:
+                if not sb.winfo_ismapped():
+                    sb.pack(side="right", fill="y")
+            elif sb.winfo_ismapped():
+                sb.pack_forget()
+                canvas.yview_moveto(0)
+        inner.bind("<Configure>", update)
+        canvas.bind("<Configure>", update)
+
+        def wheel(e):
+            if sb.winfo_ismapped() and str(e.widget).startswith(str(canvas)) and not isinstance(e.widget, tk.Text):
+                canvas.yview_scroll(int(-e.delta / 120), "units")
+        self.bind_all("<MouseWheel>", wheel, add="+")
+        return inner
+
     def _build_store_form(self):
-        f = self.store_tab
+        f = self._scrollable(self.store_tab)
         f.columnconfigure(1, weight=1)
         s = self.data["store"]
         self.s_vars = {}
@@ -2245,7 +2272,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             self.loading = False
 
         ttk.Label(f, text="About text").grid(row=6, column=0, sticky="nw", pady=5)
-        self.about = tk.Text(f, height=5, wrap="word", font=("Segoe UI", 10), relief="solid",
+        self.about = tk.Text(f, height=4, wrap="word", font=("Segoe UI", 10), relief="solid",
                              borderwidth=1, padx=6, pady=4)
         self.about.insert("1.0", s.get("about", ""))
         self.about.edit_modified(False)
@@ -2253,9 +2280,9 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         self.about.bind("<<Modified>>", self.on_about_change)
         ttk.Label(f, text="leave a blank line\nbetween paragraphs", style="Muted.TLabel").grid(row=6, column=2, sticky="nw", padx=8)
 
-        ttk.Label(f, text="Links", style="Title.TLabel").grid(row=7, column=0, columnspan=3, sticky="w", pady=(18, 4))
+        ttk.Label(f, text="Links", style="Title.TLabel").grid(row=8, column=0, columnspan=3, sticky="w", pady=(12, 2))
         ttk.Label(f, text="Social / shop links shown in the Contact section. Leave a URL empty to hide it.",
-                  style="Muted.TLabel", wraplength=380).grid(row=8, column=0, columnspan=2, sticky="w")
+                  style="Muted.TLabel").grid(row=9, column=0, columnspan=2, sticky="w")
         links = list(s.get("links", []))
         while len(links) < 4:
             links.append({"label": "", "url": ""})
@@ -2263,14 +2290,14 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         for i, l in enumerate(links[:4]):
             lv = tk.StringVar(value=l.get("label", ""))
             uv = tk.StringVar(value=l.get("url", ""))
-            ttk.Entry(f, textvariable=lv, width=16).grid(row=9 + i, column=0, sticky="w", pady=3, padx=(0, 12))
-            ttk.Entry(f, textvariable=uv).grid(row=9 + i, column=1, sticky="ew", pady=3)
+            ttk.Entry(f, textvariable=lv, width=16).grid(row=10 + i, column=0, sticky="w", pady=2, padx=(0, 12))
+            ttk.Entry(f, textvariable=uv).grid(row=10 + i, column=1, sticky="ew", pady=2)
             for v in (lv, uv):
                 v.trace_add("write", lambda *a: self.store_changed())
             self.link_vars.append((lv, uv))
 
         lg = ttk.Frame(f)
-        lg.grid(row=7, column=2, rowspan=6, sticky="nw", padx=(16, 0), pady=(18, 0))
+        lg.grid(row=8, column=2, rowspan=6, sticky="nw", padx=(16, 0), pady=(12, 0))
         ttk.Label(lg, text="Logos", style="Title.TLabel").grid(row=0, column=0, sticky="w")
         self.logo_lbls = {}
         for col, (key, title, hint) in enumerate((
@@ -2291,6 +2318,33 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             row=3, column=0, sticky="w", pady=(6, 0))
         self.logo_previews = {}
         self.show_logos()
+
+        # Catalog mode: show items without selling them
+        cat = ttk.LabelFrame(f, text=" Selling ", padding=(10, 6))
+        cat.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        self.v_catalog = tk.BooleanVar(value=bool(s.get("catalog_mode")))
+        self.v_cat_prices = tk.BooleanVar(value=s.get("catalog_show_prices", True) is not False)
+        ttk.Checkbutton(cat, text="Catalog only (show items, but no buying)", variable=self.v_catalog,
+                        command=self.catalog_changed).grid(row=0, column=0, sticky="w")
+        self.cat_prices_chk = ttk.Checkbutton(cat, text="Show prices", variable=self.v_cat_prices,
+                                              command=self.catalog_changed)
+        self.cat_prices_chk.grid(row=0, column=1, sticky="w", padx=(20, 0))
+        ttk.Label(cat, text="Hides the cart, Buy and PayPal buttons and sign-in. Items get an \"Ask about this item\" "
+                            "email button instead (needs your contact email). Untick to sell again; "
+                            "your payment settings are kept.",
+                  style="Muted.TLabel", wraplength=900, justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.catalog_changed(initial=True)
+
+    def catalog_changed(self, initial=False):
+        self.cat_prices_chk.config(state="normal" if self.v_catalog.get() else "disabled")
+        if initial:
+            return
+        s = self.data["store"]
+        s["catalog_mode"] = self.v_catalog.get()
+        s["catalog_show_prices"] = self.v_cat_prices.get()
+        for i, p in enumerate(self.data["products"]):     # just update the Status column
+            self.tree.set(str(i), "status", self.status_text(p))
+        self.mark_dirty()
 
     def show_logos(self):
         for key, lbl in self.logo_lbls.items():
@@ -2350,6 +2404,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             return "coming soon"
         if not p.get("in_stock", True):
             return "sold out"
+        if self.data["store"].get("catalog_mode"):
+            return "★ featured" if p.get("featured") else "shown"
         return "★ featured" if p.get("featured") else "for sale"
 
     def refresh_list(self):

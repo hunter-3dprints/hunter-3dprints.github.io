@@ -76,6 +76,16 @@ Use **▲ Move up / ▼ Move down** to change the order items appear in the shop
 
 ---
 
+## Catalog mode (show items without selling)
+
+To turn the shop into a catalog, go to **Store settings → Selling**, tick **Catalog only**, and click Publish.
+
+- Items still show their photos, description, **price** (untick **Show prices** to hide them) and **colors/choices**, which are listed as text, e.g. "Color: red, black, blue".
+- The cart, sign-in, Buy/PayPal buttons and "order by email" links are hidden. Each item gets an **✉ Ask about this item** button that emails you (it needs your contact email).
+- The menu says **Catalog** instead of Shop.
+- Coming soon / Sold out badges still show.
+- To sell again, untick it and Publish. Your PayPal and online-order settings are kept.
+
 ## Getting paid
 
 GitHub Pages only hosts plain web pages, with no server, so payments go through PayPal (or another checkout) links. For each item, the Buy button uses the **first** of these that's set up:

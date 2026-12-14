@@ -14,7 +14,7 @@
     <div class="wrap header-inner">
       <a href="#" class="brand" id="brand">Hunter.3dprints</a>
       <nav class="nav">
-        <a href="#shop">Shop</a>
+        <a href="#shop" id="nav-shop">Shop</a>
         <a href="timelapses.html" id="nav-timelapses" hidden>Timelapses</a>
         <a href="downloads.html" id="nav-downloads" hidden>Downloads</a>
         <a href="#about">About</a>
@@ -29,7 +29,7 @@
     <div class="wrap">
       <h1 id="hero-title">Hunter's 3D Printing Shop</h1>
       <p id="hero-tagline" class="tagline"></p>
-      <a href="#shop" class="btn btn-primary">Browse the shop</a>
+      <a href="#shop" class="btn btn-primary" id="hero-btn">Browse the shop</a>
     </div>
   </section>
 
@@ -100,6 +100,7 @@
           <span>Option</span>
           <select id="m-options"></select>
         </label>
+        <p id="m-options-text" class="options-text" hidden></p>
         <a id="m-buy" class="btn btn-primary btn-block" href="#" target="_blank" rel="noopener">Buy</a>
         <p id="m-note" class="note"></p>
         <p class="note"><a id="m-alt" href="#" hidden>or order by email instead</a></p>

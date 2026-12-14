@@ -127,6 +127,7 @@
       store = data.store || {};
       products = (data.products || []).filter((p) => !p.hidden);
       videos = (data.timelapses || []).filter((t) => !t.hidden && (t.video || t.youtube));
+      if (store.catalog_mode) document.querySelector('.nav a[href="index.html#shop"]').textContent = "Catalog";
       $("nav-downloads").hidden = !(data.downloads || []).some((d) => !d.hidden && (d.file || d.url));
 
       const name = store.name || "3D Print Shop";
