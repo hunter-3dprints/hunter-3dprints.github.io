@@ -567,6 +567,7 @@
       store = data.store || {};
       products = (data.products || []).filter((p) => !p.hidden);
       timelapses = (data.timelapses || []).filter((t) => !t.hidden && (t.video || t.youtube));
+      $("nav-downloads").hidden = !(data.downloads || []).some((d) => !d.hidden && (d.file || d.url));
       renderStoreInfo();
       renderFilters();
       renderGrid();

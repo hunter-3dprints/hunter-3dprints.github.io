@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads</title>
+  <meta name="description" content="Free downloads: 3D model files, Stream Deck plugins and software setups.">
+  <link rel="icon" type="image/png" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/favicon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="index.html" class="brand" id="brand">3D Print Shop</a>
+      <nav class="nav">
+        <a href="index.html#shop">Shop</a>
+        <a href="timelapses.html" id="nav-timelapses" hidden>Timelapses</a>
+        <a href="downloads.html" class="active" aria-current="page">Downloads</a>
+        <a href="index.html#about">About</a>
+        <a href="index.html#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap gallery-page">
+    <h1>Downloads</h1>
+    <p class="tagline" id="dl-count">Free files to grab: models, plugins and setups.</p>
+    <div class="toolbar">
+      <div class="filters" id="dl-filters" aria-label="Filter downloads"></div>
+      <input type="search" id="dl-search" placeholder="Search downloads…" aria-label="Search downloads">
+    </div>
+    <div id="dl-grid" class="dl-grid"></div>
+    <p id="dl-empty" class="empty" hidden>Nothing to download yet. Check back soon!</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap"><span id="footer-text"></span></div>
+  </footer>
+
+  <script src="downloads.js"></script>
+</body>
+</html>

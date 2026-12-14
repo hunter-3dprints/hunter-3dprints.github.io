@@ -76,6 +76,7 @@ def fill_defaults(data):
     data.setdefault("store", {})
     data.setdefault("products", [])
     data.setdefault("timelapses", [])
+    data.setdefault("downloads", [])
     for p in data["products"]:
         for k, v in NEW_PRODUCT.items():
             p.setdefault(k, list(v) if isinstance(v, list) else v)
@@ -855,6 +856,345 @@ class TimelapseMixin:
 
 
 # ---------------------------------------------------------------------------
+# Downloads tab (free files: model files, Stream Deck plugins, software setups…)
+# ---------------------------------------------------------------------------
+DOWNLOAD_DIR = os.path.join(SITE_DIR, "downloads")
+DOWNLOAD_HARD_LIMIT_MB = 95   # GitHub refuses files over 100 MB
+DOWNLOAD_WARN_MB = 50
+DOWNLOAD_CATEGORIES = ["3D models", "Stream Deck plugins", "Software setups"]
+
+
+def safe_filename(name):
+    base, ext = os.path.splitext(os.path.basename(name))
+    base = re.sub(r"[^\w.\-]+", "-", base).strip("-.") or "download"
+    ext = re.sub(r"[^\w.]+", "", ext)
+    return base + ext
+
+
+class DownloadsMixin:
+    def _build_downloads_tab(self):
+        f = self.dl_tab
+        self.data.setdefault("downloads", [])
+        self.dl_current = None
+        self.dl_loading = False
+
+        left = ttk.Frame(f)
+        left.pack(side="left", fill="y", padx=(0, 14))
+        self.dl_tree = ttk.Treeview(left, columns=("kind",), show="tree headings", selectmode="browse", height=14)
+        self.dl_tree.heading("#0", text="Download")
+        self.dl_tree.heading("kind", text="Type")
+        self.dl_tree.column("#0", width=160)
+        self.dl_tree.column("kind", width=56)
+        self.dl_tree.pack(fill="y", expand=True)
+        self.dl_tree.bind("<<TreeviewSelect>>", self.on_dl_select)
+        b = ttk.Frame(left)
+        b.pack(fill="x", pady=(8, 0))
+        ttk.Button(b, text="➕ New", command=self.dl_add).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(b, text="🗑 Delete", command=self.dl_delete).grid(row=0, column=1, sticky="ew", pady=2)
+        ttk.Button(b, text="▲ Up", command=lambda: self.dl_move(-1)).grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=2)
+        ttk.Button(b, text="▼ Down", command=lambda: self.dl_move(1)).grid(row=1, column=1, sticky="ew", pady=2)
+        b.columnconfigure((0, 1), weight=1)
+
+        self.dl_empty = ttk.Label(f, text="No downloads yet. Click \"➕ New\" to share a file\n"
+                                          "(model files, Stream Deck plugins, software setups…).", style="Muted.TLabel")
+        self.dl_form = ttk.Frame(f)
+        g = self.dl_form
+        g.columnconfigure(1, weight=1)
+
+        self.dv_title = tk.StringVar()
+        self.dv_category = tk.StringVar()
+        self.dv_url = tk.StringVar()
+        self.dv_version = tk.StringVar()
+        self.dv_license = tk.StringVar()
+        self.dv_hidden = tk.BooleanVar()
+
+        r = 0
+        ttk.Label(g, text="Title").grid(row=r, column=0, sticky="w", pady=4, padx=(0, 12))
+        ttk.Entry(g, textvariable=self.dv_title).grid(row=r, column=1, sticky="ew", pady=4)
+        r += 1
+        ttk.Label(g, text="Category").grid(row=r, column=0, sticky="w", pady=4)
+        cf = ttk.Frame(g)
+        cf.grid(row=r, column=1, sticky="ew", pady=4)
+        self.dl_cat_box = ttk.Combobox(cf, textvariable=self.dv_category, postcommand=self.dl_fill_categories, width=24)
+        self.dl_cat_box.pack(side="left")
+        ttk.Label(cf, text="Version").pack(side="left", padx=(14, 6))
+        ttk.Entry(cf, textvariable=self.dv_version, width=10).pack(side="left")
+        ttk.Label(cf, text="(optional)", style="Muted.TLabel").pack(side="left", padx=6)
+        r += 1
+        ttk.Label(g, text="Description").grid(row=r, column=0, sticky="nw", pady=4)
+        self.dl_desc = tk.Text(g, height=4, wrap="word", font=("Segoe UI", 10), relief="solid", borderwidth=1, padx=6, pady=4)
+        self.dl_desc.grid(row=r, column=1, sticky="ew", pady=4)
+        self.dl_desc.bind("<<Modified>>", self.on_dl_desc)
+        r += 1
+
+        ttk.Label(g, text="File").grid(row=r, column=0, sticky="nw", pady=(10, 2))
+        ff = ttk.Frame(g)
+        ff.grid(row=r, column=1, sticky="w", pady=(10, 2))
+        ttk.Button(ff, text="Choose file…", command=self.dl_choose_file).pack(side="left")
+        ttk.Button(ff, text="Remove", command=self.dl_remove_file).pack(side="left", padx=6)
+        r += 1
+        self.dl_file_lbl = ttk.Label(g, text="", wraplength=330)
+        self.dl_file_lbl.grid(row=r, column=1, sticky="w")
+        r += 1
+        ttk.Label(g, text=f"Any file type (.3mf, .stl, .zip, .streamDeckPlugin…), up to {DOWNLOAD_HARD_LIMIT_MB} MB. "
+                          "Zip several files together.",
+                  style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
+        r += 1
+        ttk.Label(g, text="or a link").grid(row=r, column=0, sticky="w", pady=(10, 2))
+        ttk.Entry(g, textvariable=self.dv_url).grid(row=r, column=1, sticky="ew", pady=(10, 2))
+        r += 1
+        ttk.Label(g, text="For big files or ones hosted elsewhere (Printables, GitHub release, Google Drive…). "
+                          "Used only when no file is chosen.",
+                  style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
+        r += 1
+
+        ttk.Label(g, text="Picture").grid(row=r, column=0, sticky="w", pady=(10, 2))
+        pf = ttk.Frame(g)
+        pf.grid(row=r, column=1, sticky="w", pady=(10, 2))
+        ttk.Button(pf, text="Choose picture…", command=self.dl_choose_image).pack(side="left")
+        ttk.Button(pf, text="Remove", command=self.dl_remove_image).pack(side="left", padx=6)
+        self.dl_img_lbl = ttk.Label(pf, text="", style="Muted.TLabel")
+        self.dl_img_lbl.pack(side="left", padx=6)
+        r += 1
+        ttk.Label(g, text="Optional screenshot or render. Without one, an icon is shown.",
+                  style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
+        r += 1
+        ttk.Label(g, text="License").grid(row=r, column=0, sticky="w", pady=(10, 2))
+        ttk.Entry(g, textvariable=self.dv_license).grid(row=r, column=1, sticky="ew", pady=(10, 2))
+        r += 1
+        ttk.Label(g, text="Optional, e.g. \"CC BY-NC 4.0\" or \"Free for personal use\".",
+                  style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
+        r += 1
+        ttk.Checkbutton(g, text="Hidden (don't show on website)", variable=self.dv_hidden).grid(
+            row=r, column=1, sticky="w", pady=(10, 0))
+
+        for v in (self.dv_title, self.dv_category, self.dv_url, self.dv_version, self.dv_license, self.dv_hidden):
+            v.trace_add("write", lambda *a: self.dl_changed())
+
+        self.dl_refresh()
+        if self.data["downloads"]:
+            self.dl_select(0)
+        else:
+            self.dl_show_form(False)
+
+    # ----- list -----
+    def dl_kind(self, d):
+        if d.get("file"):
+            ext = os.path.splitext(d["file"])[1].lstrip(".").lower()
+            return {"streamdeckplugin": "Plugin", "streamdeckprofile": "Profile"}.get(
+                ext, ext.upper() if 0 < len(ext) <= 5 else "File")
+        return "Link" if d.get("url") else "(none)"
+
+    def dl_label(self, d):
+        return (d.get("title") or "(no title)") + ("  (hidden)" if d.get("hidden") else "")
+
+    def dl_refresh(self):
+        self.dl_tree.delete(*self.dl_tree.get_children())
+        for i, d in enumerate(self.data["downloads"]):
+            self.dl_tree.insert("", "end", iid=str(i), text=self.dl_label(d), values=(self.dl_kind(d),))
+
+    def dl_fill_categories(self):
+        used = [d.get("category") for d in self.data["downloads"] if d.get("category")]
+        self.dl_cat_box["values"] = sorted(set(DOWNLOAD_CATEGORIES + used), key=str.lower)
+
+    def dl_show_form(self, yes):
+        if yes:
+            self.dl_empty.pack_forget()
+            self.dl_form.pack(side="left", fill="both", expand=True)
+        else:
+            self.dl_form.pack_forget()
+            self.dl_empty.pack(side="left", pady=40)
+
+    def on_dl_select(self, _e=None):
+        sel = self.dl_tree.selection()
+        if sel and int(sel[0]) != self.dl_current:
+            self.dl_load(int(sel[0]))
+
+    def dl_select(self, i):
+        self.dl_tree.selection_set(str(i))
+        self.dl_tree.see(str(i))
+        self.dl_load(i)
+
+    def dl_load(self, i):
+        self.dl_current = i
+        d = self.data["downloads"][i]
+        self.dl_loading = True
+        self.dv_title.set(d.get("title", ""))
+        self.dv_category.set(d.get("category", ""))
+        self.dv_version.set(d.get("version", ""))
+        self.dv_url.set(d.get("url", ""))
+        self.dv_license.set(d.get("license", ""))
+        self.dv_hidden.set(bool(d.get("hidden")))
+        self.dl_desc.delete("1.0", "end")
+        self.dl_desc.insert("1.0", d.get("description", ""))
+        self.dl_desc.edit_modified(False)
+        self.dl_show_file()
+        self.dl_loading = False
+        self.dl_show_form(True)
+
+    def dl_show_file(self):
+        d = self.data["downloads"][self.dl_current]
+        path = d.get("file")
+        if path:
+            full = os.path.join(SITE_DIR, path)
+            size = f"{os.path.getsize(full) / 1e6:.1f} MB" if os.path.exists(full) else "missing!"
+            self.dl_file_lbl.config(text=f"{os.path.basename(path)}  ({size})")
+        else:
+            self.dl_file_lbl.config(text="(none)")
+        self.dl_img_lbl.config(text="✓ added" if d.get("image") else "(none)")
+
+    def dl_changed(self):
+        if self.dl_loading or self.dl_current is None:
+            return
+        d = self.data["downloads"][self.dl_current]
+        new_url = self.dv_url.get().strip()
+        new_version = self.dv_version.get().strip()
+        if (new_url != d.get("url", "") and not d.get("file")) or new_version != d.get("version", ""):
+            d["updated"] = datetime.now().strftime("%Y-%m-%d")
+        d["title"] = self.dv_title.get().strip()
+        d["category"] = self.dv_category.get().strip()
+        d["version"] = new_version
+        d["url"] = new_url
+        d["license"] = self.dv_license.get().strip()
+        d["hidden"] = self.dv_hidden.get()
+        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.mark_dirty()
+
+    def on_dl_desc(self, _e=None):
+        if self.dl_desc.edit_modified():
+            self.dl_desc.edit_modified(False)
+            if not self.dl_loading and self.dl_current is not None:
+                self.data["downloads"][self.dl_current]["description"] = self.dl_desc.get("1.0", "end-1c").strip()
+                self.mark_dirty()
+
+    # ----- actions -----
+    def dl_add(self):
+        self.data["downloads"].append({"id": "", "title": "New download", "category": "", "description": "",
+                                       "file": "", "size": 0, "url": "", "version": "", "license": "",
+                                       "image": "", "updated": datetime.now().strftime("%Y-%m-%d"), "hidden": False})
+        self.dl_refresh()
+        self.dl_select(len(self.data["downloads"]) - 1)
+        self.mark_dirty()
+
+    def dl_delete(self):
+        if self.dl_current is None:
+            return
+        d = self.data["downloads"][self.dl_current]
+        if not messagebox.askyesno("Delete download", f"Delete \"{d.get('title')}\"?"
+                                   + ("\n\nIts file will be removed from your site too." if d.get("file") else "")):
+            return
+        del self.data["downloads"][self.dl_current]
+        self.dl_forget_file(d.get("file"))
+        self.dl_current = None
+        self.dl_refresh()
+        if self.data["downloads"]:
+            self.dl_select(0)
+        else:
+            self.dl_show_form(False)
+        self.mark_dirty()
+
+    def dl_move(self, step):
+        i = self.dl_current
+        items = self.data["downloads"]
+        if i is None or not 0 <= i + step < len(items):
+            return
+        items[i], items[i + step] = items[i + step], items[i]
+        self.dl_refresh()
+        self.dl_select(i + step)
+        self.mark_dirty()
+
+    def dl_forget_file(self, path):
+        """Deletes a download file if nothing uses it anymore."""
+        if path and not any(d.get("file") == path for d in self.data["downloads"]):
+            try:
+                os.remove(os.path.join(SITE_DIR, path))
+            except OSError:
+                pass
+
+    def dl_choose_file(self):
+        if self.dl_current is None:
+            return
+        src = filedialog.askopenfilename(title="Choose the file to share")
+        if not src:
+            return
+        mb = os.path.getsize(src) / 1e6
+        if mb > DOWNLOAD_HARD_LIMIT_MB:
+            messagebox.showerror(
+                "File too big",
+                f"This file is {mb:.0f} MB. GitHub can't store files over 100 MB.\n\n"
+                "Options:\n• Zip it (big models often shrink a lot)\n"
+                "• Upload it somewhere else (GitHub release, Google Drive, Printables…) and paste the link instead")
+            return
+        if mb > DOWNLOAD_WARN_MB and not messagebox.askyesno(
+                "Big file", f"This file is {mb:.0f} MB. That works, but big files make publishing slower "
+                "and use up your site's 1 GB space.\n\nUse it anyway?"):
+            return
+        os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+        d = self.data["downloads"][self.dl_current]
+        name = safe_filename(src)
+        base, ext = os.path.splitext(name)
+        dest, n = os.path.join(DOWNLOAD_DIR, name), 2
+        old = d.get("file")
+        # Re-uploading a new version of the same file keeps the same name (and link)
+        while os.path.exists(dest) and (old or "").lower() != f"downloads/{os.path.basename(dest)}".lower():
+            dest = os.path.join(DOWNLOAD_DIR, f"{base}-{n}{ext}")
+            n += 1
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            shutil.copy2(src, dest)
+        except OSError as e:
+            messagebox.showerror("Download", f"Couldn't copy the file:\n{e}")
+            return
+        finally:
+            self.config(cursor="")
+        d["file"] = "downloads/" + os.path.basename(dest)
+        d["size"] = os.path.getsize(dest)
+        d["updated"] = datetime.now().strftime("%Y-%m-%d")
+        if old != d["file"]:
+            self.dl_forget_file(old)
+        if not d.get("title") or d["title"] == "New download":
+            self.dv_title.set(base.replace("-", " ").replace("_", " "))
+        self.dl_show_file()
+        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.mark_dirty()
+
+    def dl_remove_file(self):
+        if self.dl_current is None:
+            return
+        d = self.data["downloads"][self.dl_current]
+        old, d["file"], d["size"] = d.get("file"), "", 0
+        self.dl_forget_file(old)
+        self.dl_show_file()
+        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.mark_dirty()
+
+    def dl_choose_image(self):
+        if self.dl_current is None:
+            return
+        src = filedialog.askopenfilename(title="Choose a picture",
+                                         filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.gif"), ("All files", "*.*")])
+        if not src:
+            return
+        d = self.data["downloads"][self.dl_current]
+        os.makedirs(IMAGE_DIR, exist_ok=True)
+        try:
+            d["image"] = self.import_photo(src, "dl-" + slugify(d.get("title") or "download"))
+        except Exception as e:
+            messagebox.showerror("Picture", f"Couldn't use that picture:\n{e}")
+            return
+        self.dl_show_file()
+        self.mark_dirty()
+
+    def dl_remove_image(self):
+        if self.dl_current is None:
+            return
+        self.data["downloads"][self.dl_current]["image"] = ""
+        self.dl_show_file()
+        self.mark_dirty()
+
+
+# ---------------------------------------------------------------------------
 # Orders tab
 # ---------------------------------------------------------------------------
 class OrdersMixin:
@@ -1375,6 +1715,11 @@ TL_FIELDS = {
     "title": "title", "description": "description", "video": "video file",
     "youtube": "YouTube link", "product": "linked item", "hidden": "hidden",
 }
+DL_FIELDS = {
+    "title": "title", "category": "category", "description": "description", "file": "file",
+    "url": "link", "version": "version", "license": "license", "image": "picture", "hidden": "hidden",
+    "size": "file size", "updated": "date",
+}
 STORE_FIELDS = {
     "name": "shop name", "tagline": "tagline", "about": "about text", "contact_email": "contact email",
     "currency_symbol": "currency symbol", "currency_code": "currency code", "paypal_me": "PayPal.me",
@@ -1529,6 +1874,25 @@ class ChangesMixin:
         if rows:
             groups.append(("Timelapses", rows))
 
+        # ----- downloads -----
+        def dkey(d):
+            return d.get("id") or d.get("file") or d.get("url") or d.get("title", "")
+        old_dl = {dkey(d): d for d in live.get("downloads", [])}
+        new_dl = {dkey(d): d for d in cur.get("downloads", [])}
+        rows = []
+        for k, d in new_dl.items():
+            if k not in old_dl:
+                rows.append(("➕ New download: " + (d.get("title") or "untitled"), d.get("file") or d.get("url") or ""))
+            else:
+                ch = _field_changes(old_dl[k], d, DL_FIELDS)
+                if ch:
+                    rows.append(("✏️ Changed: " + (d.get("title") or "untitled"), ", ".join(ch)))
+        for k, d in old_dl.items():
+            if k not in new_dl:
+                rows.append(("🗑 Removed download: " + (d.get("title") or "untitled"), ""))
+        if rows:
+            groups.append(("Downloads", rows))
+
         # ----- files (photos, videos, website code) -----
         files = {}
         ok, out = git("diff", "--name-status", "--no-renames", ref)
@@ -1549,6 +1913,8 @@ class ChangesMixin:
                 kind = "photo / logo"
             elif low.startswith("videos/"):
                 kind = "video"
+            elif low.startswith("downloads/"):
+                kind = "download file"
             elif low.endswith((".html", ".css", ".js")):
                 kind = "website page / code"
             elif low.endswith((".pyw", ".py", ".md")):
@@ -1584,7 +1950,7 @@ class ChangesMixin:
         self.tabs.tab(self.changes_tab, text=f"  Unpublished ({total})  " if total else "  Unpublished  ")
 
 
-class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
+class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Store Editor")
@@ -1653,6 +2019,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         # ----- left: list of items -----
         left = ttk.Frame(body, padding=12)
         left.pack(side="left", fill="y")
+        self.items_panel = left
         ttk.Label(left, text="Your items", style="Title.TLabel").pack(anchor="w")
 
         tree_wrap = ttk.Frame(left)
@@ -1680,7 +2047,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         ttk.Button(btns, text="🗑 Delete", command=self.delete_product).grid(row=2, column=0, columnspan=2, sticky="ew", pady=2)
         btns.columnconfigure((0, 1), weight=1)
 
-        ttk.Separator(body, orient="vertical").pack(side="left", fill="y")
+        self.items_sep = ttk.Separator(body, orient="vertical")
+        self.items_sep.pack(side="left", fill="y")
 
         # ----- right: tabs -----
         self.tabs = ttk.Notebook(body)
@@ -1691,6 +2059,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self.tabs.add(self.store_tab, text="  Store settings  ")
         self.tl_tab = ttk.Frame(self.tabs, padding=14)
         self.tabs.add(self.tl_tab, text="  Timelapses  ")
+        self.dl_tab = ttk.Frame(self.tabs, padding=14)
+        self.tabs.add(self.dl_tab, text="  Downloads  ")
         self.orders_tab = ttk.Frame(self.tabs, padding=14)
         self.tabs.add(self.orders_tab, text="  Orders  ")
         self.changes_tab = ttk.Frame(self.tabs, padding=14)
@@ -1698,9 +2068,25 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         self._build_item_form()
         self._build_store_form()
         self._build_timelapse_tab()
+        self._build_downloads_tab()
+        self.tabs.bind("<<NotebookTabChanged>>", self._toggle_items_panel, add="+")
         self._build_orders_tab()
         self._build_changes_tab()
         self.after(300, self.refresh_changes)
+
+    def _toggle_items_panel(self, _e=None):
+        """The item list only belongs to "Item details": hide it on the other tabs
+        (Downloads, Timelapses, Orders…) so they're clearly their own sections."""
+        try:
+            on_items = self.tabs.select() == str(self.item_tab)
+        except tk.TclError:
+            return
+        if on_items and not self.items_panel.winfo_ismapped():
+            self.items_panel.pack(side="left", fill="y", before=self.tabs)
+            self.items_sep.pack(side="left", fill="y", before=self.tabs)
+        elif not on_items and self.items_panel.winfo_ismapped():
+            self.items_panel.pack_forget()
+            self.items_sep.pack_forget()
 
     def _build_item_form(self):
         f = self.item_tab
@@ -1756,7 +2142,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         r += 1
 
         label("Description")
-        self.desc = tk.Text(self.form, height=6, wrap="word", font=("Segoe UI", 10),
+        self.desc = tk.Text(self.form, height=5, wrap="word", font=("Segoe UI", 10),
                             relief="solid", borderwidth=1, padx=6, pady=4)
         self.desc.grid(row=r, column=1, sticky="ew", pady=5)
         self.desc.bind("<<Modified>>", self.on_desc_change)
@@ -2255,6 +2641,14 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
                 pid, n = f"{base}-{n}", n + 1
             p["id"] = pid
             used.add(pid)
+        used = set()
+        for d in self.data.get("downloads", []):     # for links like downloads.html#dl-my-plugin
+            did = d.get("id") or slugify(d.get("title") or "download")
+            base, n = did, 2
+            while did in used:
+                did, n = f"{base}-{n}", n + 1
+            d["id"] = did
+            used.add(did)
 
     def save(self):
         self.assign_ids()
@@ -2335,10 +2729,14 @@ class StoreEditor(ChangesMixin, OrdersMixin, TimelapseMixin, tk.Tk):
         else:
             self.current = None
             self.show_form(False)
-        try:
-            self.tl_refresh()
-        except Exception:
-            pass
+        for refresh, select, key in ((self.tl_refresh, self.tl_select, "timelapses"),
+                                     (self.dl_refresh, self.dl_select, "downloads")):
+            try:
+                refresh()
+                if self.data.get(key):
+                    select(0)
+            except Exception:
+                pass
         self.dirty = False
         self.title("Store Editor")
         self.refresh_changes()

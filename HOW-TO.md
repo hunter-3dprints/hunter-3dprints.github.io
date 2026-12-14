@@ -10,6 +10,8 @@
 | `videos/` | Your timelapse videos (created when you add the first one). |
 | `index.html`, `style.css`, `store.js` | The website itself. |
 | `timelapses.html`, `timelapses.js` | The timelapse gallery page. |
+| `downloads.html`, `downloads.js` | The Downloads page. |
+| `downloads/` | Files you share on the Downloads page (created when you add the first one). |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
 | `admin.html`, `admin.js`, `admin.css` | Your private admin page (orders + items from your phone). |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
@@ -125,6 +127,22 @@ Each video has its own share link. Open it in the gallery and copy the address, 
 - **Too big?** Shrink it with the free app HandBrake (https://handbrake.fr). The "Fast 1080p30" preset usually cuts timelapses down a lot.
 
 Click **Publish** afterwards, as usual. Big videos take a bit longer to upload.
+
+## Downloads (free files)
+
+Share model files, Stream Deck plugins, software setups or anything else on a **Downloads** page. It's at `…/downloads.html` and appears in the site's menu once you add something.
+
+1. In the editor, open the **Downloads** tab and click **➕ New**.
+2. Fill in a **Title** and **Category**. "3D models", "Stream Deck plugins" and "Software setups" are suggested, or type your own. Then add a **Description**.
+3. Either:
+   - **Choose file…**: any file type, up to 95 MB (GitHub's limit). Put several files in a .zip. Choosing a new version of a file with the same name keeps the same download link.
+   - **or a link**, for bigger files or ones hosted elsewhere (Printables, MakerWorld, a GitHub release, Google Drive, Elgato Marketplace…).
+4. Optional: a **Version** (e.g. 1.2.0), a **Picture** (screenshot or render), and a **License** (e.g. "CC BY-NC 4.0").
+5. Click **Publish**.
+
+Visitors can filter by category, search, and click **🔗 Copy link** to share a single download. That link jumps straight to it, e.g. `…/downloads.html#dl-obs-scene-switcher`. The "Updated" date changes by itself when you choose a new file or change the version.
+
+Only share files you're allowed to share: your own designs, or remixes whose license allows it.
 
 ## Customer accounts & order approval (optional)
 
