@@ -182,5 +182,21 @@
       "product": "",
       "hidden": false
     }
+  ],
+  "downloads": [
+    {
+      "id": "3d-printer-status-share",
+      "title": "3d printer status",
+      "category": "Stream Deck plugins",
+      "description": "Shows your printer info/jobs on your streamdeck device. \nBuilt around bambulab, but working on adding full support for all/most 3dprinter companies (:",
+      "file": "downloads/3d-printer-status-share.zip",
+      "size": 187325,
+      "url": "",
+      "version": "1",
+      "license": "free for personal use",
+      "image": "images/dl-3d-printer-status-share-1.jpg",
+      "updated": "2026-12-14",
+      "hidden": false
+    }
   ]
 }
