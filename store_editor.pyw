@@ -122,6 +122,13 @@ def make_favicon(icon_img, dest):
     ic.thumbnail((size - 2 * pad, size - 2 * pad))
     bg.alpha_composite(ic, ((size - ic.width) // 2, (size - ic.height) // 2))
     bg.resize((64, 64), Image.LANCZOS).save(dest, optimize=True)
+    # Home-screen icons for the admin page when it's installed as a phone app
+    for size, pad in ((192, 30), (512, 80)):
+        tile = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+        ic = icon_img.copy()
+        ic.thumbnail((size - 2 * pad, size - 2 * pad), Image.LANCZOS)
+        tile.alpha_composite(ic, ((size - ic.width) // 2, (size - ic.height) // 2))
+        tile.convert("RGB").save(os.path.join(os.path.dirname(dest), f"app-icon-{size}.png"), optimize=True)
 
 
 # ---------------------------------------------------------------------------
@@ -187,24 +194,24 @@ def _json_at(ref):
         return None
 
 
-def merge_store_data(base, ours, theirs):
-    """Three-way merge of products.json, item by item (and field by field).
-    base = last version both sides had, ours = this computer, theirs = GitHub."""
-    out = dict(ours)
-    for k in set(base) | set(ours) | set(theirs):
-        if k == "products":
-            continue
-        if ours.get(k) == base.get(k):          # not changed here -> take GitHub's
-            if k in theirs:
-                out[k] = theirs[k]
+def _merge_fields(b, o, t):
+    """One item/setting block changed in both places: keep each side's changed fields
+    (where both changed the same field, this computer's version wins)."""
+    b = b or {}
+    m = dict(o)
+    for f in set(o) | set(t):
+        if o.get(f) == b.get(f):
+            if f in t:
+                m[f] = t[f]
             else:
-                out.pop(k, None)
+                m.pop(f, None)
+    return m
 
-    def key(p):
-        return p.get("id") or slugify(p.get("name"))
-    B = {key(p): p for p in base.get("products", [])}
-    O = {key(p): p for p in ours.get("products", [])}
-    T = {key(p): p for p in theirs.get("products", [])}
+
+def _merge_list(base, ours, theirs, key):
+    B = {key(p): p for p in base}
+    O = {key(p): p for p in ours}
+    T = {key(p): p for p in theirs}
 
     def pick(k):
         b, o, t = B.get(k), O.get(k), T.get(k)
@@ -213,14 +220,7 @@ def merge_store_data(base, ours, theirs):
                 return o
             if o == b:
                 return t
-            m = dict(o)                           # both changed: combine field by field
-            for f in set(o) | set(t):
-                if o.get(f) == b.get(f):
-                    if f in t:
-                        m[f] = t[f]
-                    else:
-                        m.pop(f, None)
-            return m
+            return _merge_fields(b, o, t)              # both changed: combine field by field
         if o is not None:                         # gone on GitHub
             return None if (b is not None and o == b) else o
         if t is not None:                         # gone here
@@ -232,15 +232,43 @@ def merge_store_data(base, ours, theirs):
         order = list(T) + [k for k in ours_order if k not in T]
     else:
         order = ours_order + [k for k in T if k not in O]
-    products, seen = [], set()
+    out, seen = [], set()
     for k in order:
         if k in seen:
             continue
         seen.add(k)
         p = pick(k)
         if p is not None:
-            products.append(p)
-    out["products"] = products
+            out.append(p)
+    return out
+
+
+LIST_KEYS = {
+    "products": lambda p: p.get("id") or slugify(p.get("name")),
+    "downloads": lambda d: d.get("id") or slugify(d.get("title")),
+    "timelapses": lambda t: t.get("video") or t.get("youtube") or t.get("title") or "",
+}
+
+
+def merge_store_data(base, ours, theirs):
+    """Three-way merge of products.json: items, downloads and timelapses one by one (and field
+    by field), store settings field by field.
+    base = last version both sides had, ours = this computer, theirs = GitHub."""
+    out = dict(ours)
+    for k in set(base) | set(ours) | set(theirs):
+        if k in LIST_KEYS:
+            continue
+        b, o, t = base.get(k), ours.get(k), theirs.get(k)
+        if o == b:                                # not changed here -> take GitHub's
+            if k in theirs:
+                out[k] = t
+            else:
+                out.pop(k, None)
+        elif t != b and isinstance(o, dict) and isinstance(t, dict):   # e.g. store settings
+            out[k] = _merge_fields(b if isinstance(b, dict) else {}, o, t)
+    for k, keyfn in LIST_KEYS.items():
+        if k in base or k in ours or k in theirs:
+            out[k] = _merge_list(base.get(k) or [], ours.get(k) or [], theirs.get(k) or [], keyfn)
     return out
 
 

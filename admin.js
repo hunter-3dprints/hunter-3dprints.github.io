@@ -1,4 +1,5 @@
-// Shop admin page: manage orders (Firebase) and items (saved to GitHub).
+// Shop admin page / phone app: orders (Firebase), and items, timelapses, downloads and
+// store settings (saved to GitHub, like the Store Editor does).
 // Only the shop owner can use it: orders are protected by the database rules,
 // and items need a GitHub key that only the owner has.
 // You normally never need to edit this file.
@@ -7,6 +8,12 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[c]));
+
+// Inside the Android app the page isn't on the website, so pictures and products.json
+// come from the website's address (the app sets window.ADMIN_SITE).
+const SITE = window.ADMIN_SITE || "";
+const IN_APP = !!SITE;
+const siteUrl = (p) => (SITE && p && !/^(https?:|data:|blob:)/i.test(p) ? SITE + p : p);
 
 let store = {};          // store settings (from the website's products.json)
 let backend = null;      // Firebase helper (backend.js), when online orders are on
@@ -57,21 +64,21 @@ const ordersOn = () => !!(store.accounts_enabled && store.firebase && store.fire
 
 async function start() {
   try {
-    const res = await fetch("products.json", { cache: "no-store" });
+    const res = await fetch(siteUrl("products.json"), { cache: "no-store" });
     store = (await res.json()).store || {};
   } catch {
     store = {};
   }
-  $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(store.icon)}" alt="">` : "") +
+  $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(siteUrl(store.icon))}" alt="">` : "") +
     `<span>${esc(store.name || "Shop")} · admin</span>`;
 
   if (!ordersOn()) {
-    // No owner account to check against: the GitHub key is what protects the Items page.
+    // No owner account to check against: the GitHub key is what protects the other pages.
     $("loading").hidden = true;
-    document.querySelector('[data-view="orders"]').hidden = true;
+    document.querySelector('#admin-tabs [data-view="orders"]').hidden = true;
     $("sign-out").hidden = true;
-    $("admin-nav").hidden = false;
-    location.hash = "#items";
+    showNav(true);
+    if (!location.hash || location.hash === "#orders") location.hash = "#items";
     route();
     return;
   }
@@ -89,10 +96,10 @@ async function start() {
     const isOwner = u && store.firebase.owner_uid && u.uid === store.firebase.owner_uid;
     $("gate").hidden = !!u;
     $("not-owner").hidden = !u || isOwner;
-    $("admin-nav").hidden = !isOwner;
+    showNav(isOwner);
     if (u && !isOwner) $("no-email").textContent = u.email;
     if (!isOwner) {
-      document.querySelectorAll(".view").forEach((v) => (v.hidden = true));
+      document.querySelectorAll(".view, #gh-connect").forEach((v) => (v.hidden = true));
       return;
     }
     route();
@@ -116,18 +123,47 @@ const doSignOut = (e) => { e && e.preventDefault(); backend && backend.signOut()
 $("sign-out").addEventListener("click", doSignOut);
 $("no-signout").addEventListener("click", doSignOut);
 
-// ----- simple page switching (#orders / #items) -----
+function showNav(on) {
+  $("admin-nav").hidden = !on;
+  $("admin-tabs").hidden = !on;
+  document.body.classList.toggle("has-tabs", on);
+}
+
+// ----- simple page switching (#orders / #items / #timelapses / #downloads / #settings) -----
+const VIEWS = ["orders", "items", "timelapses", "downloads", "settings"];
+let currentView = "";
+
 function route() {
-  if ($("admin-nav").hidden) return;
+  if ($("admin-tabs").hidden) return;
   let view = location.hash.replace("#", "") || (ordersOn() ? "orders" : "items");
-  if (view !== "items" && view !== "orders") view = "orders";
+  if (!VIEWS.includes(view)) view = ordersOn() ? "orders" : "items";
   if (view === "orders" && !ordersOn()) view = "items";
-  $("orders-view").hidden = view !== "orders";
-  $("items-view").hidden = view !== "items";
-  document.querySelectorAll("#admin-nav [data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
-  if (view === "items") openItems();
+  if (view !== currentView) {
+    window.scrollTo(0, 0);
+    if (currentView) { closeAllForms(); formState = false; }
+  }
+  currentView = view;
+  const needsGitHub = view !== "orders";
+  const connected = !!items.token;
+  for (const v of VIEWS) $(v + "-view").hidden = v !== view || (needsGitHub && !connected);
+  $("gh-connect").hidden = !needsGitHub || connected;
+  document.querySelectorAll("#admin-tabs [data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
+  if (!needsGitHub) return;
+  if (!connected) {
+    $("gh-repo").value = items.repo || guessRepo();
+    return;
+  }
+  if (!items.data && !items.loading) loadItems();
+  renderView(view);
 }
 window.addEventListener("hashchange", route);
+
+function renderView(view = currentView) {
+  if (view === "items") openItems();
+  else if (view === "timelapses") renderTimelapses();
+  else if (view === "downloads") renderDownloads();
+  else if (view === "settings") fillSettings();
+}
 
 // ===================================================================
 // ORDERS
@@ -346,10 +382,11 @@ const items = {
 
 // Guess "owner/repo" from the website address (owner.github.io/repo/)
 function guessRepo() {
-  const h = location.hostname;
+  const where = SITE ? new URL(SITE) : location;
+  const h = where.hostname;
   if (!h.endsWith(".github.io")) return "";
   const owner = h.split(".")[0];
-  const first = location.pathname.split("/").filter(Boolean)[0];
+  const first = where.pathname.split("/").filter(Boolean)[0];
   return first && !first.includes(".") ? `${owner}/${first}` : `${owner}/${owner}.github.io`;
 }
 
@@ -388,15 +425,8 @@ function b64ToText(b64) {
 }
 
 function openItems() {
-  const connected = !!items.token;
-  $("gh-connect").hidden = connected;
-  $("items-list-wrap").hidden = !connected || items.editing !== null;
-  $("item-form").hidden = !connected || items.editing === null;
-  if (!connected) {
-    $("gh-repo").value = items.repo || guessRepo();
-    return;
-  }
-  if (!items.data) loadItems();
+  $("items-list-wrap").hidden = items.editing !== null;
+  $("item-form").hidden = items.editing === null;
 }
 
 $("gh-form").addEventListener("submit", async (e) => {
@@ -414,7 +444,7 @@ $("gh-form").addEventListener("submit", async (e) => {
     if ($("gh-remember").checked) localStorage.setItem(TOKEN_KEY, saved);
     else sessionStorage.setItem(TOKEN_KEY, saved);
     $("gh-token").value = "";
-    openItems();
+    route();
   } catch (err) {
     items.token = "";
     showMsg($("gh-error"), ghError(err));
@@ -429,7 +459,7 @@ $("gh-disconnect").addEventListener("click", (e) => {
   sessionStorage.removeItem(TOKEN_KEY);
   items.token = "";
   items.data = null;
-  openItems();
+  route();
 });
 
 // Reads the newest products.json straight from GitHub (the website itself can be a minute behind)
@@ -439,19 +469,32 @@ async function fetchLatest() {
   const ref = await gh(`/repos/${items.repo}/git/ref/heads/${encodeURIComponent(items.branch)}`);
   const head = ref.object.sha;
   const file = await gh(`/repos/${items.repo}/contents/products.json?ref=${head}`);
-  return { head, data: JSON.parse(b64ToText(file.content)) };
+  const data = JSON.parse(b64ToText(file.content));
+  data.store = data.store || {};
+  data.products = data.products || [];
+  data.timelapses = data.timelapses || [];
+  data.downloads = data.downloads || [];
+  return { head, data };
+}
+
+// Shows a status line in the current section ("Loading…", errors)
+function sectionMsg(text) {
+  showMsg($("i-msg"), text);
+  document.querySelectorAll(".view .msg").forEach((el) => showMsg(el, text));
 }
 
 async function loadItems(quiet = false) {
-  if (!quiet) showMsg($("i-msg"), "Loading items from GitHub…");
+  if (!quiet) sectionMsg("Loading from GitHub…");
+  items.loading = true;
   try {
     items.data = (await fetchLatest()).data;
-    items.data.products = items.data.products || [];
-    showMsg($("i-msg"), "");
+    sectionMsg("");
   } catch (e) {
-    showMsg($("i-msg"), ghError(e));
+    sectionMsg(ghError(e));
   }
+  items.loading = false;
   renderItems();
+  if (items.data && currentView !== "orders") renderView();
   if (openOrder) renderOrders();
 }
 
@@ -459,7 +502,8 @@ function itemStatus(p) {
   if (p.hidden) return ["hidden", "Hidden"];
   if (p.coming_soon) return ["soon", "Coming soon"];
   if (p.in_stock === false) return ["out", "Sold out"];
-  return p.featured ? ["featured", "★ Featured"] : ["ok", "For sale"];
+  const word = items.data?.store?.catalog_mode ? "Shown" : "For sale";
+  return p.featured ? ["featured", "★ Featured"] : ["ok", word];
 }
 
 // Newly uploaded photos aren't on the website for a minute or so: fall back to GitHub's copy.
@@ -491,7 +535,7 @@ function renderItems() {
     return `
       <div class="i-row" data-id="${esc(p.id)}">
         <button type="button" class="i-open">
-          ${img ? `<img src="${esc(img)}" data-path="${esc(img)}" alt="" loading="lazy">` : `<span class="i-noimg">📦</span>`}
+          ${img ? `<img src="${esc(siteUrl(img))}" data-path="${esc(img)}" alt="" loading="lazy">` : `<span class="i-noimg">📦</span>`}
           <span class="i-info"><b>${esc(p.name)}</b><span class="note">${esc([p.category, p.subcategory].filter(Boolean).join(" › "))}</span></span>
           <span class="i-right"><b>${esc(money(p.price))}</b><span class="tag ${cls}">${label}</span></span>
         </button>
@@ -505,6 +549,9 @@ function renderItems() {
 
 $("i-search").addEventListener("input", renderItems);
 $("i-reload").addEventListener("click", () => loadItems());
+document.querySelectorAll(".reload-btn").forEach((b) => b.addEventListener("click", () => {
+  if (!busy) { closeAllForms(); loadItems(); }
+}));
 
 $("i-list").addEventListener("click", (e) => {
   const row = e.target.closest(".i-row");
@@ -520,12 +567,14 @@ $("i-list").addEventListener("click", (e) => {
 let busy = false;
 
 function assignIds(data) {
-  const used = new Set();
-  for (const p of data.products) {
-    let id = p.id || slugify(p.name), base = id, n = 2;
-    while (used.has(id)) id = `${base}-${n++}`;
-    p.id = id;
-    used.add(id);
+  for (const [list, nameKey] of [[data.products, "name"], [data.downloads, "title"]]) {
+    const used = new Set();
+    for (const p of list) {
+      let id = p.id || slugify(p[nameKey]), base = id, n = 2;
+      while (used.has(id)) id = `${base}-${n++}`;
+      p.id = id;
+      used.add(id);
+    }
   }
 }
 
@@ -628,12 +677,21 @@ function editItem(id) {
   fillDatalists();
   openItems();
   window.scrollTo(0, 0);
+  formOpened();
 }
 
 function closeForm() {
+  formClosed();
   items.editing = null;
   openItems();
   renderItems();
+}
+
+function closeAllForms() {
+  items.editing = null;
+  tl.editing = null;
+  dls.editing = null;
+  openItems();
 }
 
 function updateCommunity() {
@@ -646,7 +704,7 @@ $("f-category").addEventListener("input", fillDatalists);
 function renderPhotos() {
   $("f-photos").innerHTML = items.photos.map((ph, i) => `
     <div class="ph${i === 0 ? " main" : ""}">
-      <img src="${esc(ph.dataUrl || ph.path)}" ${ph.path ? `data-path="${esc(ph.path)}"` : ""} alt="">
+      <img src="${esc(ph.dataUrl || siteUrl(ph.path))}" ${ph.path ? `data-path="${esc(ph.path)}"` : ""} alt="">
       ${i === 0 ? `<span class="ph-main">Main</span>` : `<button type="button" data-ph="main" data-i="${i}" title="Make main photo">★</button>`}
       <button type="button" class="ph-del" data-ph="del" data-i="${i}" title="Remove">✕</button>
     </div>`).join("") || `<p class="note">No photos yet.</p>`;
@@ -766,5 +824,612 @@ $("f-delete").addEventListener("click", async () => {
 });
 
 $("i-new").addEventListener("click", () => editItem(null));
+
+// ===================================================================
+// Shared bits for the GitHub sections
+// ===================================================================
+// The phone's Back button closes an open form instead of leaving the app
+let formState = false;
+function formOpened() {
+  if (!formState) { history.pushState({ form: true }, ""); formState = true; }
+}
+function formClosed() {
+  if (formState) { formState = false; history.back(); }
+}
+window.addEventListener("popstate", () => {
+  if (!formState) return;
+  formState = false;
+  if (busy) { formOpened(); return; }  // still saving: stay on the form
+  closeAllForms();
+  renderView();
+});
+
+const PHONE_LIMIT_MB = 50;  // GitHub's limit is 100 MB, but big uploads from a phone tend to fail
+document.querySelectorAll(".phone-limit").forEach((el) => (el.textContent = PHONE_LIMIT_MB));
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function niceSize(n) {
+  n = Number(n) || 0;
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + " MB";
+  if (n >= 1e3) return Math.round(n / 1e3) + " KB";
+  return n ? n + " bytes" : "";
+}
+
+function safeFilename(name) {
+  const dot = name.lastIndexOf(".");
+  let base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+  base = base.replace(/[^\w.\-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "") || "download";
+  ext = ext.replace(/[^\w.]+/g, "");
+  return base + ext;
+}
+
+// Reads a chosen file for uploading: {name, size, base64}
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve({ name: file.name, size: file.size, base64: String(r.result).split(",")[1] || "" });
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+
+function tooBig(file) {
+  const mb = file.size / 1e6;
+  if (mb <= PHONE_LIMIT_MB) return false;
+  alert(`This file is ${mb.toFixed(0)} MB. From the admin page the limit is ${PHONE_LIMIT_MB} MB.\n\n` +
+    "Use the Store Editor on your computer (up to 95 MB), zip it, or upload it somewhere else " +
+    "(YouTube, Google Drive, GitHub release…) and paste the link instead.");
+  return true;
+}
+
+function formError(form, text) {
+  showMsg(form.querySelector(".form-error"), text);
+}
+
+async function saveWith(form, label, run) {
+  const btn = form.querySelector(".save-btn");
+  btn.disabled = true;
+  btn.textContent = label;
+  try { return await run(); } finally {
+    btn.disabled = false;
+    btn.innerHTML = "Save &amp; publish";
+  }
+}
+
+function findIn(list, test, what) {
+  const i = list.findIndex(test);
+  if (i < 0) throw Object.assign(new Error(`That ${what} was deleted somewhere else (maybe in the Store Editor). Tap ↻ to reload.`), { code: "gone" });
+  return i;
+}
+
+// ===================================================================
+// TIMELAPSES
+// ===================================================================
+const tl = { editing: null, key: "", video: "", newVideo: null };
+const tlKey = (t) => t.video || t.youtube || t.title || "";
+
+function renderTimelapses() {
+  const editing = tl.editing !== null;
+  $("tl-list-wrap").hidden = editing;
+  $("tl-form").hidden = !editing;
+  if (editing || !items.data) return;
+  const list = items.data.timelapses;
+  const names = Object.fromEntries(items.data.products.map((p) => [p.id, p.name]));
+  $("tl-list").innerHTML = list.map((t, i) => `
+    <div class="i-row" data-i="${i}">
+      <button type="button" class="i-open">
+        <span class="i-noimg">${t.youtube && !t.video ? "▶️" : "🎬"}</span>
+        <span class="i-info"><b>${esc(t.title || "(no title)")}</b>
+          <span class="note">${esc(t.video ? t.video.replace(/^videos\//, "") : t.youtube ? "YouTube" : "no video yet")}${t.product && names[t.product] ? " · " + esc(names[t.product]) : ""}</span></span>
+        <span class="i-right">${t.hidden ? `<span class="tag hidden">Hidden</span>` : `<span class="tag">Shown</span>`}</span>
+      </button>
+      <span class="i-move">
+        <button type="button" data-move="-1" title="Move up" ${i === 0 ? "disabled" : ""}>▲</button>
+        <button type="button" data-move="1" title="Move down" ${i === list.length - 1 ? "disabled" : ""}>▼</button>
+      </span>
+    </div>`).join("") || `<p class="empty">No timelapses yet. Tap “New timelapse” to add one.</p>`;
+}
+
+$("tl-list").addEventListener("click", async (e) => {
+  const row = e.target.closest(".i-row");
+  if (!row || busy) return;
+  const i = Number(row.dataset.i), t = items.data.timelapses[i];
+  const mv = e.target.closest("[data-move]");
+  if (mv) {
+    const key = tlKey(t), dir = Number(mv.dataset.move);
+    const ok = await publish((data) => {
+      const a = findIn(data.timelapses, (x) => tlKey(x) === key, "timelapse"), b = a + dir;
+      if (b < 0 || b >= data.timelapses.length) return;
+      [data.timelapses[a], data.timelapses[b]] = [data.timelapses[b], data.timelapses[a]];
+    }, [], `Move timelapse ${t.title} (admin page)`);
+    if (ok) { toast("✓ Order saved"); renderTimelapses(); }
+    return;
+  }
+  if (e.target.closest(".i-open")) editTimelapse(i);
+});
+
+function showTlVideo() {
+  const name = tl.newVideo ? `${tl.newVideo.name} (${niceSize(tl.newVideo.size)}, new)` : tl.video.replace(/^videos\//, "");
+  $("tl-video-now").textContent = name || "No video file.";
+  $("tl-video-remove").hidden = !name;
+}
+
+function editTimelapse(i) {
+  const t = i === null ? null : items.data.timelapses[i];
+  tl.editing = t ? i : -1;
+  tl.key = t ? tlKey(t) : "";
+  tl.video = t?.video || "";
+  tl.newVideo = null;
+  $("tl-form-title").textContent = t ? "Edit timelapse" : "New timelapse";
+  $("tl-delete").hidden = !t;
+  $("tl-title").value = t?.title || "";
+  $("tl-description").value = t?.description || "";
+  $("tl-youtube").value = t?.youtube || "";
+  $("tl-hidden").checked = !!t?.hidden;
+  $("tl-product").innerHTML = `<option value="">(not linked to an item)</option>` +
+    items.data.products.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("tl-product").value = t?.product || "";
+  formError($("tl-form"), "");
+  showTlVideo();
+  renderTimelapses();
+  window.scrollTo(0, 0);
+  formOpened();
+}
+
+$("tl-new").addEventListener("click", () => items.data && editTimelapse(null));
+
+$("tl-video").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f || tooBig(f)) return;
+  tl.newVideo = f;
+  if (!$("tl-title").value.trim()) $("tl-title").value = f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+  showTlVideo();
+});
+$("tl-video-remove").addEventListener("click", () => {
+  tl.newVideo = null;
+  tl.video = "";
+  showTlVideo();
+});
+
+$("tl-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (busy) return;
+  const form = $("tl-form");
+  const title = $("tl-title").value.trim();
+  const youtube = $("tl-youtube").value.trim();
+  if (!title) return formError(form, "Please give the timelapse a title.");
+  if (!tl.video && !tl.newVideo && !youtube) return formError(form, "Choose a video file or paste a YouTube link.");
+  if (youtube && !/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(youtube)) return formError(form, "That doesn't look like a YouTube link.");
+  formError(form, "");
+
+  await saveWith(form, tl.newVideo ? "Uploading video…" : "Publishing…", async () => {
+    const newFiles = [];
+    let video = tl.video;
+    if (tl.newVideo) {
+      const f = await readFile(tl.newVideo);
+      const ext = (f.name.match(/\.[a-z0-9]+$/i)?.[0] || ".mp4").toLowerCase();
+      video = `videos/${slugify(title)}-${Date.now().toString(36)}${ext}`;
+      newFiles.push({ path: video, base64: f.base64 });
+    }
+    const fields = {
+      title, description: $("tl-description").value.trim(), video, youtube,
+      product: $("tl-product").value, hidden: $("tl-hidden").checked,
+    };
+    const key = tl.key, isNew = tl.editing < 0;
+    const ok = await publish((data) => {
+      if (isNew) data.timelapses.push(fields);
+      else {
+        const i = findIn(data.timelapses, (x) => tlKey(x) === key, "timelapse");
+        data.timelapses[i] = { ...data.timelapses[i], ...fields };
+      }
+    }, newFiles, `${isNew ? "Add" : "Update"} timelapse ${title} (admin page)`);
+    if (ok) {
+      toast(`✓ ${title} saved. It's on the website in about a minute.`);
+      closeTimelapse();
+    }
+  });
+});
+
+function closeTimelapse() {
+  formClosed();
+  tl.editing = null;
+  renderTimelapses();
+}
+$("tl-form").querySelector(".form-back").addEventListener("click", () => !busy && closeTimelapse());
+
+$("tl-delete").addEventListener("click", async () => {
+  if (busy) return;
+  const key = tl.key, title = $("tl-title").value.trim() || "this timelapse";
+  if (!confirm(`Delete “${title}” from your Timelapses page?`)) return;
+  const ok = await publish((data) => {
+    data.timelapses.splice(findIn(data.timelapses, (x) => tlKey(x) === key, "timelapse"), 1);
+  }, [], `Delete timelapse ${title} (admin page)`);
+  if (ok) { toast(`✓ ${title} deleted`); closeTimelapse(); }
+});
+
+// ===================================================================
+// DOWNLOADS
+// ===================================================================
+const DL_CATEGORIES = ["3D models", "Stream Deck plugins", "Software setups"];
+const dls = { editing: null, file: "", size: 0, newFile: null, image: "", newImage: null };
+
+function dlType(d) {
+  const ext = (d.file || "").split(".").pop().toLowerCase();
+  if (!d.file) return d.url ? "Link" : "—";
+  if (ext === "streamdeckplugin") return "Plugin";
+  if (ext === "streamdeckprofile") return "Profile";
+  return ext.toUpperCase();
+}
+
+function renderDownloads() {
+  const editing = dls.editing !== null;
+  $("dl-list-wrap").hidden = editing;
+  $("dl-form").hidden = !editing;
+  if (editing || !items.data) return;
+  const list = items.data.downloads;
+  $("dl-list").innerHTML = list.map((d, i) => `
+    <div class="i-row" data-id="${esc(d.id)}">
+      <button type="button" class="i-open">
+        ${d.image ? `<img src="${esc(siteUrl(d.image))}" data-path="${esc(d.image)}" alt="" loading="lazy">` : `<span class="i-noimg">📦</span>`}
+        <span class="i-info"><b>${esc(d.title || "(no title)")}</b>
+          <span class="note">${esc([d.category, dlType(d), niceSize(d.size)].filter(Boolean).join(" · "))}</span></span>
+        <span class="i-right">${d.hidden ? `<span class="tag hidden">Hidden</span>` : !d.file && !d.url ? `<span class="tag out">No file</span>` : `<span class="tag">Shown</span>`}</span>
+      </button>
+      <span class="i-move">
+        <button type="button" data-move="-1" title="Move up" ${i === 0 ? "disabled" : ""}>▲</button>
+        <button type="button" data-move="1" title="Move down" ${i === list.length - 1 ? "disabled" : ""}>▼</button>
+      </span>
+    </div>`).join("") || `<p class="empty">No downloads yet. Tap “New download” to share a file.</p>`;
+}
+
+$("dl-list").addEventListener("click", async (e) => {
+  const row = e.target.closest(".i-row");
+  if (!row || busy) return;
+  const id = row.dataset.id, d = items.data.downloads.find((x) => x.id === id);
+  const mv = e.target.closest("[data-move]");
+  if (mv) {
+    const dir = Number(mv.dataset.move);
+    const ok = await publish((data) => {
+      const a = findIn(data.downloads, (x) => x.id === id, "download"), b = a + dir;
+      if (b < 0 || b >= data.downloads.length) return;
+      [data.downloads[a], data.downloads[b]] = [data.downloads[b], data.downloads[a]];
+    }, [], `Move download ${d.title} (admin page)`);
+    if (ok) { toast("✓ Order saved"); renderDownloads(); }
+    return;
+  }
+  if (e.target.closest(".i-open")) editDownload(id);
+});
+
+function showDlFile() {
+  const now = dls.newFile ? `${dls.newFile.name} (${niceSize(dls.newFile.size)}, new)`
+    : dls.file ? `${dls.file.replace(/^downloads\//, "")} (${niceSize(dls.size)})` : "";
+  $("dl-file-now").textContent = now || "No file.";
+  $("dl-file-remove").hidden = !now;
+  const src = dls.newImage ? dls.newImage.dataUrl : dls.image;
+  $("dl-pic").innerHTML = src ? `<div class="ph"><img src="${esc(dls.newImage ? src : siteUrl(src))}" ${dls.newImage ? "" : `data-path="${esc(src)}"`} alt="">
+      <button type="button" class="ph-del" title="Remove">✕</button></div>` : `<p class="note">No picture.</p>`;
+}
+
+function editDownload(id) {
+  const d = id ? items.data.downloads.find((x) => x.id === id) : null;
+  dls.editing = d ? d.id : "";
+  Object.assign(dls, { file: d?.file || "", size: d?.size || 0, newFile: null, image: d?.image || "", newImage: null });
+  $("dl-form-title").textContent = d ? "Edit download" : "New download";
+  $("dl-delete").hidden = !d;
+  $("dl-title").value = d?.title || "";
+  $("dl-category").value = d?.category || "";
+  $("dl-version").value = d?.version || "";
+  $("dl-description").value = d?.description || "";
+  $("dl-url").value = d?.url || "";
+  $("dl-license").value = d?.license || "";
+  $("dl-hidden").checked = !!d?.hidden;
+  const cats = [...new Set([...DL_CATEGORIES, ...items.data.downloads.map((x) => x.category).filter(Boolean)])];
+  $("dl-cat-list").innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join("");
+  formError($("dl-form"), "");
+  showDlFile();
+  renderDownloads();
+  window.scrollTo(0, 0);
+  formOpened();
+}
+
+$("dl-new").addEventListener("click", () => items.data && editDownload(null));
+
+$("dl-file").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f || tooBig(f)) return;
+  dls.newFile = f;
+  if (!$("dl-title").value.trim()) $("dl-title").value = f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+  if (!$("dl-category").value.trim()) {
+    const ext = f.name.split(".").pop().toLowerCase();
+    if (["stl", "3mf", "step", "stp", "obj", "f3d", "scad"].includes(ext)) $("dl-category").value = "3D models";
+    else if (ext.startsWith("streamdeck")) $("dl-category").value = "Stream Deck plugins";
+  }
+  showDlFile();
+});
+$("dl-file-remove").addEventListener("click", () => {
+  Object.assign(dls, { newFile: null, file: "", size: 0 });
+  showDlFile();
+});
+$("dl-pic-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { dls.newImage = await preparePhoto(f); } catch { return toast(`Couldn't read ${f.name}. Try a JPG or PNG picture.`, true); }
+  showDlFile();
+});
+$("dl-pic").addEventListener("click", (e) => {
+  if (!e.target.closest(".ph-del")) return;
+  dls.newImage = null;
+  dls.image = "";
+  showDlFile();
+});
+
+$("dl-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (busy) return;
+  const form = $("dl-form");
+  const title = $("dl-title").value.trim();
+  const url = $("dl-url").value.trim();
+  if (!title) return formError(form, "Please give the download a title.");
+  if (url && !/^https?:\/\//i.test(url)) return formError(form, "The link should start with https://");
+  if (!dls.file && !dls.newFile && !url && !$("dl-hidden").checked) return formError(form, "Choose a file or paste a link (or tick Hidden to save it for later).");
+  formError(form, "");
+
+  const id = dls.editing;
+  await saveWith(form, dls.newFile ? "Uploading file…" : "Publishing…", async () => {
+    const newFiles = [];
+    let file = dls.file, size = dls.size, image = dls.image;
+    const changedFile = !!dls.newFile;
+    if (dls.newFile) {
+      const f = await readFile(dls.newFile);
+      // Keep the real file name (people see it when they download). A new version of the
+      // same file keeps its name, so links to it keep working.
+      const name = safeFilename(f.name), dot = name.lastIndexOf(".");
+      const base = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+      const taken = new Set(items.data.downloads.filter((x) => x.id !== id).map((x) => (x.file || "").toLowerCase()));
+      file = `downloads/${name}`;
+      for (let n = 2; taken.has(file.toLowerCase()); n++) file = `downloads/${base}-${n}${ext}`;
+      size = f.size;
+      newFiles.push({ path: file, base64: f.base64 });
+    }
+    if (dls.newImage) {
+      image = `images/dl-${slugify(title)}-${Date.now().toString(36)}.jpg`;
+      newFiles.push({ path: image, base64: dls.newImage.base64 });
+    }
+    const fields = {
+      title, category: $("dl-category").value.trim(), version: $("dl-version").value.trim(),
+      description: $("dl-description").value.trim(), file, size: file ? size : 0, url,
+      license: $("dl-license").value.trim(), image, hidden: $("dl-hidden").checked,
+    };
+    const ok = await publish((data) => {
+      if (!id) data.downloads.push({ id: "", ...fields, updated: today() });
+      else {
+        const i = findIn(data.downloads, (x) => x.id === id, "download");
+        const old = data.downloads[i];
+        const updated = changedFile || old.version !== fields.version || old.url !== fields.url ? today() : old.updated || today();
+        data.downloads[i] = { ...old, ...fields, updated };
+      }
+    }, newFiles, `${id ? "Update" : "Add"} download ${title} (admin page)`);
+    if (ok) {
+      toast(`✓ ${title} saved. It's on the website in about a minute.`);
+      closeDownload();
+    }
+  });
+});
+
+function closeDownload() {
+  formClosed();
+  dls.editing = null;
+  renderDownloads();
+}
+$("dl-form").querySelector(".form-back").addEventListener("click", () => !busy && closeDownload());
+
+$("dl-delete").addEventListener("click", async () => {
+  if (busy) return;
+  const id = dls.editing, title = $("dl-title").value.trim() || "this download";
+  if (!confirm(`Delete “${title}” from your Downloads page? (Tip: tick “Hidden” instead to keep it for later.)`)) return;
+  const ok = await publish((data) => {
+    data.downloads.splice(findIn(data.downloads, (x) => x.id === id, "download"), 1);
+  }, [], `Delete download ${title} (admin page)`);
+  if (ok) { toast(`✓ ${title} deleted`); closeDownload(); }
+});
+
+// ===================================================================
+// STORE SETTINGS
+// ===================================================================
+const st = { logo: null, icon: null, removed: {} };  // new logos waiting to be saved: {dataUrl, base64}
+
+function fillSettings() {
+  if (!items.data || busy) return;
+  const s = items.data.store;
+  $("st-name").value = s.name || "";
+  $("st-tagline").value = s.tagline || "";
+  $("st-about").value = s.about || "";
+  $("st-email").value = s.contact_email || "";
+  $("st-sym").value = s.currency_symbol || "";
+  $("st-code").value = s.currency_code || "";
+  $("st-paypal").value = s.paypal_me || "";
+  $("st-catalog").checked = !!s.catalog_mode;
+  $("st-prices").checked = s.catalog_show_prices !== false;
+  updateCatalogBox();
+  $("st-links").innerHTML = "";
+  (s.links || []).forEach((l) => addLinkRow(l.label, l.url));
+  st.logo = st.icon = null;
+  st.removed = {};
+  showLogos();
+  formError($("st-form"), "");
+}
+
+function updateCatalogBox() {
+  $("st-prices").disabled = !$("st-catalog").checked;
+  $("st-prices").closest(".check").classList.toggle("off", !$("st-catalog").checked);
+}
+$("st-catalog").addEventListener("change", updateCatalogBox);
+
+function addLinkRow(label = "", url = "") {
+  const row = document.createElement("div");
+  row.className = "link-row";
+  row.innerHTML = `<input class="l-label" placeholder="Instagram" value="${esc(label)}" aria-label="Link name">
+    <input class="l-url" placeholder="https://" inputmode="url" value="${esc(url)}" aria-label="Link address">
+    <button type="button" class="btn btn-small" title="Remove link">✕</button>`;
+  row.querySelector("button").addEventListener("click", () => row.remove());
+  $("st-links").appendChild(row);
+}
+$("st-link-add").addEventListener("click", () => addLinkRow());
+
+function showLogos() {
+  for (const key of ["logo", "icon"]) {
+    const fresh = st[key];
+    const path = st.removed[key] ? "" : items.data.store[key];
+    const src = fresh ? fresh.dataUrl : path;
+    $(`st-${key}-prev`).innerHTML = src ? `<img src="${esc(siteUrl(src))}" ${fresh ? "" : `data-path="${esc(src)}"`} alt="">` : `<span class="note">(none)</span>`;
+  }
+}
+
+// Like the Store Editor: white backgrounds become see-through, then it's trimmed and shrunk
+async function prepareLogo(file, maxSize) {
+  const bmp = await createImageBitmap(file);
+  let c = document.createElement("canvas");
+  c.width = bmp.width; c.height = bmp.height;
+  let ctx = c.getContext("2d");
+  ctx.drawImage(bmp, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height), px = img.data, w = c.width, h = c.height;
+  const at = (x, y) => (y * w + x) * 4;
+  const whiteBg = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)]
+    .every((i) => px[i + 3] > 250 && Math.min(px[i], px[i + 1], px[i + 2]) > 235);
+  if (whiteBg) {
+    const step = Math.max(1, Math.floor((w * h) / 5000)) * 4;
+    let gray = true;
+    for (let i = 0; i < px.length; i += step) {
+      if (Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]) >= 24) { gray = false; break; }
+    }
+    for (let i = 0; i < px.length; i += 4) {
+      if (gray) {  // one-color logo: darkness becomes opacity, so edges stay smooth
+        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        px[i] = px[i + 1] = px[i + 2] = 0;
+        px[i + 3] = Math.round((255 - lum) * (px[i + 3] / 255));
+      } else if (Math.min(px[i], px[i + 1], px[i + 2]) > 240) px[i + 3] = 0;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  // trim the empty edges
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (px[at(x, y) + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, scale = Math.min(1, maxSize / Math.max(cw, ch));
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(cw * scale)); out.height = Math.max(1, Math.round(ch * scale));
+  out.getContext("2d").drawImage(c, x0, y0, cw, ch, 0, 0, out.width, out.height);
+  const dataUrl = out.toDataURL("image/png");
+  return { dataUrl, base64: dataUrl.split(",")[1], canvas: out };
+}
+
+// Icon on a white rounded square (browser tab) or a full white square (phone app icon)
+function iconTile(icon, size, pad, round) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  if (round && ctx.roundRect) ctx.roundRect(0, 0, size, size, round); else ctx.rect(0, 0, size, size);
+  ctx.fill();
+  const s = Math.min((size - 2 * pad) / icon.width, (size - 2 * pad) / icon.height);
+  const w = icon.width * s, h = icon.height * s;
+  ctx.drawImage(icon, (size - w) / 2, (size - h) / 2, w, h);
+  return c.toDataURL("image/png").split(",")[1];
+}
+
+for (const key of ["logo", "icon"]) {
+  $(`st-${key}-file`).addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try { st[key] = await prepareLogo(f, key === "logo" ? 1200 : 512); } catch { return toast(`Couldn't read ${f.name}. Try a PNG or JPG.`, true); }
+    st.removed[key] = false;
+    showLogos();
+  });
+}
+document.querySelectorAll("[data-logo-remove]").forEach((b) => b.addEventListener("click", () => {
+  const key = b.dataset.logoRemove;
+  st[key] = null;
+  st.removed[key] = true;
+  showLogos();
+}));
+
+$("st-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (busy || !items.data) return;
+  const form = $("st-form");
+  const name = $("st-name").value.trim();
+  if (!name) return formError(form, "Please enter your shop name.");
+  const code = $("st-code").value.trim().toUpperCase();
+  if (code && !/^[A-Z]{3}$/.test(code)) return formError(form, "The currency code should be 3 letters, like USD.");
+  const links = [...document.querySelectorAll("#st-links .link-row")].map((r) => ({
+    label: r.querySelector(".l-label").value.trim(), url: r.querySelector(".l-url").value.trim(),
+  })).filter((l) => l.label || l.url);
+  if (links.some((l) => l.url && !/^(https?:\/\/|mailto:)/i.test(l.url))) return formError(form, "Links should start with https://");
+  formError(form, "");
+
+  const fields = {
+    name, tagline: $("st-tagline").value.trim(), about: $("st-about").value.trim(),
+    contact_email: $("st-email").value.trim(), currency_symbol: $("st-sym").value.trim(),
+    currency_code: code, paypal_me: $("st-paypal").value.trim(), links,
+    catalog_mode: $("st-catalog").checked, catalog_show_prices: $("st-prices").checked,
+  };
+  const newFiles = [];
+  if (st.logo) { fields.logo = "images/logo.png"; newFiles.push({ path: fields.logo, base64: st.logo.base64 }); }
+  else if (st.removed.logo) fields.logo = "";
+  if (st.icon) {
+    fields.icon = "images/logo-icon.png";
+    newFiles.push({ path: fields.icon, base64: st.icon.base64 });
+    newFiles.push({ path: "images/favicon.png", base64: iconTile(st.icon.canvas, 64, 7, 13) });
+    newFiles.push({ path: "images/app-icon-192.png", base64: iconTile(st.icon.canvas, 192, 30, 0) });
+    newFiles.push({ path: "images/app-icon-512.png", base64: iconTile(st.icon.canvas, 512, 80, 0) });
+  } else if (st.removed.icon) fields.icon = "";
+
+  await saveWith(form, "Publishing…", async () => {
+    const ok = await publish((data) => { Object.assign(data.store, fields); }, newFiles, "Update store settings (admin page)");
+    if (ok) {
+      store = { ...store, ...fields };
+      $("brand").innerHTML = (store.icon ? `<img class="brand-icon" src="${esc(st.icon ? st.icon.dataUrl : siteUrl(store.icon))}" alt="">` : "") +
+        `<span>${esc(store.name || "Shop")} · admin</span>`;
+      toast("✓ Settings saved. The website updates in about a minute.");
+      fillSettings();
+    }
+  });
+});
+
+$("st-form").addEventListener("reset", (e) => e.preventDefault());
+
+// ===================================================================
+// Install as a phone app
+// ===================================================================
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  $("install-btn").hidden = false;
+});
+$("install-btn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $("install-btn").hidden = true;
+});
+window.addEventListener("appinstalled", () => ($("install-btn").hidden = true));
+if (IN_APP) {
+  // Links to the shop, GitHub etc. open in the phone's browser
+  document.querySelectorAll('a[href="index.html"]').forEach((a) => (a.href = SITE + "index.html"));
+  document.querySelectorAll("a[target]").forEach((a) => a.removeAttribute("target"));
+  document.body.classList.add("in-app");
+} else if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("admin-sw.js", { scope: "./admin" }).catch(() => {});
+}
 
 start();

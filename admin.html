@@ -6,7 +6,10 @@
   <title>Shop admin</title>
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="images/favicon.png">
-  <link rel="apple-touch-icon" href="images/favicon.png">
+  <link rel="apple-touch-icon" href="images/app-icon-192.png">
+  <link rel="manifest" href="admin.webmanifest">
+  <meta name="theme-color" content="#faf8f5">
+  <meta name="mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="admin.css">
 </head>
@@ -14,14 +17,22 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <a href="index.html" class="brand" id="brand">Shop admin</a>
-      <nav class="nav" id="admin-nav" hidden>
-        <a href="#orders" data-view="orders">Orders <span id="pending-count" class="count" hidden></span></a>
-        <a href="#items" data-view="items">Items</a>
+      <nav class="nav top-links" id="admin-nav" hidden>
+        <button type="button" class="btn btn-small btn-primary" id="install-btn" hidden>📲 Install<span class="wide-only"> app</span></button>
         <a href="index.html" target="_blank" rel="noopener">View shop ↗</a>
         <a href="#" id="sign-out">Sign out</a>
       </nav>
     </div>
   </header>
+
+  <!-- Sections: a row of tabs on a computer, a bar at the bottom on a phone -->
+  <nav class="admin-tabs" id="admin-tabs" hidden>
+    <a href="#orders" data-view="orders"><i>📋</i><span>Orders</span><b id="pending-count" class="count" hidden></b></a>
+    <a href="#items" data-view="items"><i>🛍️</i><span>Items</span></a>
+    <a href="#timelapses" data-view="timelapses"><i>🎬</i><span>Timelapses</span></a>
+    <a href="#downloads" data-view="downloads"><i>⬇️</i><span>Downloads</span></a>
+    <a href="#settings" data-view="settings"><i>⚙️</i><span>Settings</span></a>
+  </nav>
 
   <main class="wrap admin-main">
     <p id="loading" class="note center">Loading…</p>
@@ -61,29 +72,29 @@
       <div id="o-list"></div>
     </section>
 
+    <!-- Connect to GitHub (one time per device) -->
+    <section id="gh-connect" class="auth-card wide" hidden>
+      <h2>Connect to GitHub</h2>
+      <p class="note">Your items, timelapses, downloads and settings are stored in your GitHub repository, so this page needs a key that lets it save there.
+        You only do this once on each phone or computer.</p>
+      <ol class="steps">
+        <li>On GitHub, open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+        <li>Name it e.g. <i>Shop admin</i>, pick an expiration, and under <b>Repository access</b> choose <b>Only select repositories</b> → your store's repository.</li>
+        <li>Under <b>Permissions → Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else is needed.</li>
+        <li>Click <b>Generate token</b>, copy it and paste it below.</li>
+      </ol>
+      <form id="gh-form">
+        <label class="field"><span>Repository <em>(owner/name)</em></span><input id="gh-repo" required placeholder="your-name/your-repo" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>Token</span><input id="gh-token" type="password" required placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" id="gh-remember" checked> Remember on this device</label>
+        <p id="gh-error" class="error" hidden></p>
+        <button class="btn btn-primary btn-block" id="gh-submit" type="submit">Connect</button>
+      </form>
+      <p class="note">The key is kept only in this browser and is sent only to GitHub. Only use this on your own devices.</p>
+    </section>
+
     <!-- ================= Items ================= -->
     <section id="items-view" class="view" hidden>
-
-      <!-- Connect to GitHub (one time per device) -->
-      <div id="gh-connect" class="auth-card wide" hidden>
-        <h2>Connect to GitHub</h2>
-        <p class="note">Your items are stored in your GitHub repository, so this page needs a key that lets it save there.
-          You only do this once on each phone or computer.</p>
-        <ol class="steps">
-          <li>On GitHub, open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
-          <li>Name it e.g. <i>Shop admin</i>, pick an expiration, and under <b>Repository access</b> choose <b>Only select repositories</b> → your store's repository.</li>
-          <li>Under <b>Permissions → Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>. Nothing else is needed.</li>
-          <li>Click <b>Generate token</b>, copy it and paste it below.</li>
-        </ol>
-        <form id="gh-form">
-          <label class="field"><span>Repository <em>(owner/name)</em></span><input id="gh-repo" required placeholder="your-name/your-repo" autocomplete="off" spellcheck="false"></label>
-          <label class="field"><span>Token</span><input id="gh-token" type="password" required placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
-          <label class="check"><input type="checkbox" id="gh-remember" checked> Remember on this device</label>
-          <p id="gh-error" class="error" hidden></p>
-          <button class="btn btn-primary btn-block" id="gh-submit" type="submit">Connect</button>
-        </form>
-        <p class="note">The key is kept only in this browser and is sent only to GitHub. Only use this on your own devices.</p>
-      </div>
 
       <!-- Item list -->
       <div id="items-list-wrap" hidden>
@@ -91,13 +102,13 @@
           <h2>Items</h2>
           <div class="head-btns">
             <button class="btn btn-small" id="i-reload" title="Reload from GitHub">↻</button>
-            <button class="btn btn-primary btn-small" id="i-new">＋ New item</button>
+            <button class="btn btn-primary btn-small" id="i-new">＋ New<span class="wide-only"> item</span></button>
           </div>
         </div>
         <input type="search" id="i-search" placeholder="Search items…" aria-label="Search items">
         <p id="i-msg" class="note" hidden></p>
         <div id="i-list" class="i-list"></div>
-        <p class="note">Changes go live on the website about a minute after you save. <a href="#" id="gh-disconnect">Disconnect GitHub on this device</a></p>
+        <p class="note">Changes go live on the website about a minute after you save.</p>
       </div>
 
       <!-- Item form -->
@@ -155,6 +166,150 @@
           <button type="submit" class="btn btn-primary" id="f-save">Save &amp; publish</button>
           <button type="button" class="btn btn-danger" id="f-delete">Delete item</button>
         </div>
+      </form>
+    </section>
+
+    <!-- ================= Timelapses ================= -->
+    <section id="timelapses-view" class="view" hidden>
+      <div id="tl-list-wrap">
+        <div class="admin-head">
+          <h2>Timelapses</h2>
+          <div class="head-btns">
+            <button class="btn btn-small reload-btn" title="Reload from GitHub">↻</button>
+            <button class="btn btn-primary btn-small" id="tl-new">＋ New<span class="wide-only"> timelapse</span></button>
+          </div>
+        </div>
+        <p class="note msg" hidden></p>
+        <div id="tl-list" class="i-list"></div>
+      </div>
+
+      <form id="tl-form" class="item-form" hidden>
+        <div class="admin-head">
+          <h2 id="tl-form-title">Edit timelapse</h2>
+          <button type="button" class="btn btn-small form-back">← Back</button>
+        </div>
+        <label class="field"><span>Title</span><input id="tl-title" required></label>
+        <label class="field"><span>Description <em>(optional)</em></span><textarea id="tl-description" rows="3"></textarea></label>
+        <div class="field">
+          <span>Video file <em>(MP4 works best, up to <span class="phone-limit"></span> MB from a phone)</em></span>
+          <p class="file-now" id="tl-video-now"></p>
+          <label class="btn btn-small add-photo">🎞 Choose video<input type="file" id="tl-video" accept="video/*" hidden></label>
+          <button type="button" class="btn btn-small" id="tl-video-remove">Remove</button>
+        </div>
+        <label class="field"><span>…or a YouTube link <em>(good for long or big videos)</em></span><input id="tl-youtube" inputmode="url" placeholder="https://youtu.be/…"></label>
+        <label class="field"><span>Linked item <em>(shows a “See this item” button)</em></span><select id="tl-product"></select></label>
+        <div class="checks"><label class="check"><input type="checkbox" id="tl-hidden"> Hidden</label></div>
+        <p class="error form-error" hidden></p>
+        <div class="form-btns">
+          <button type="submit" class="btn btn-primary save-btn">Save &amp; publish</button>
+          <button type="button" class="btn btn-danger" id="tl-delete">Delete timelapse</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ================= Downloads ================= -->
+    <section id="downloads-view" class="view" hidden>
+      <div id="dl-list-wrap">
+        <div class="admin-head">
+          <h2>Downloads</h2>
+          <div class="head-btns">
+            <button class="btn btn-small reload-btn" title="Reload from GitHub">↻</button>
+            <button class="btn btn-primary btn-small" id="dl-new">＋ New<span class="wide-only"> download</span></button>
+          </div>
+        </div>
+        <p class="note msg" hidden></p>
+        <div id="dl-list" class="i-list"></div>
+      </div>
+
+      <form id="dl-form" class="item-form" hidden>
+        <div class="admin-head">
+          <h2 id="dl-form-title">Edit download</h2>
+          <button type="button" class="btn btn-small form-back">← Back</button>
+        </div>
+        <label class="field"><span>Title</span><input id="dl-title" required></label>
+        <div class="row2">
+          <label class="field"><span>Category</span><input id="dl-category" list="dl-cat-list"></label>
+          <label class="field"><span>Version <em>(optional)</em></span><input id="dl-version" placeholder="1.2"></label>
+        </div>
+        <datalist id="dl-cat-list"></datalist>
+        <label class="field"><span>Description</span><textarea id="dl-description" rows="4"></textarea></label>
+        <div class="field">
+          <span>File <em>(model, plugin, zip… up to <span class="phone-limit"></span> MB from a phone)</em></span>
+          <p class="file-now" id="dl-file-now"></p>
+          <label class="btn btn-small add-photo">📎 Choose file<input type="file" id="dl-file" hidden></label>
+          <button type="button" class="btn btn-small" id="dl-file-remove">Remove</button>
+        </div>
+        <label class="field"><span>…or a link <em>(Google Drive, GitHub, Printables…)</em></span><input id="dl-url" inputmode="url" placeholder="https://"></label>
+        <div class="field">
+          <span>Picture <em>(optional)</em></span>
+          <div id="dl-pic" class="photo-grid"></div>
+          <label class="btn btn-small add-photo">🖼 Choose picture<input type="file" id="dl-pic-file" accept="image/*" hidden></label>
+        </div>
+        <label class="field"><span>License <em>(optional)</em></span><input id="dl-license" placeholder="Free for personal use"></label>
+        <div class="checks"><label class="check"><input type="checkbox" id="dl-hidden"> Hidden</label></div>
+        <p class="error form-error" hidden></p>
+        <div class="form-btns">
+          <button type="submit" class="btn btn-primary save-btn">Save &amp; publish</button>
+          <button type="button" class="btn btn-danger" id="dl-delete">Delete download</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ================= Store settings ================= -->
+    <section id="settings-view" class="view" hidden>
+      <form id="st-form" class="item-form">
+        <div class="admin-head">
+          <h2>Store settings</h2>
+          <button class="btn btn-small reload-btn" type="button" title="Reload from GitHub">↻</button>
+        </div>
+        <p class="note msg" hidden></p>
+        <label class="field"><span>Shop name</span><input id="st-name" required></label>
+        <label class="field"><span>Tagline</span><input id="st-tagline"></label>
+        <label class="field"><span>About text <em>(leave a blank line between paragraphs)</em></span><textarea id="st-about" rows="5"></textarea></label>
+        <label class="field"><span>Contact email <em>(orders and questions go here)</em></span><input id="st-email" type="email"></label>
+        <div class="row2">
+          <label class="field"><span>Currency symbol</span><input id="st-sym" placeholder="$"></label>
+          <label class="field"><span>Currency code</span><input id="st-code" placeholder="USD" maxlength="3"></label>
+          <label class="field grow"><span>PayPal.me username</span><input id="st-paypal" placeholder="paypal.me/yourname"></label>
+        </div>
+
+        <fieldset class="box">
+          <legend>Selling</legend>
+          <label class="check"><input type="checkbox" id="st-catalog"> Catalog only (show items, but no buying)</label>
+          <label class="check"><input type="checkbox" id="st-prices"> Show prices</label>
+          <p class="note">Catalog only hides the cart, Buy/PayPal buttons and sign-in. Items get an “Ask about this item” email button instead.</p>
+        </fieldset>
+
+        <fieldset class="box">
+          <legend>Links</legend>
+          <p class="note">Social / shop links shown in the Contact section.</p>
+          <div id="st-links"></div>
+          <button type="button" class="btn btn-small" id="st-link-add">＋ Add link</button>
+        </fieldset>
+
+        <fieldset class="box">
+          <legend>Logos</legend>
+          <div class="logo-row">
+            <div class="logo-prev" id="st-logo-prev"></div>
+            <div><b>Main logo</b><p class="note">Big, at the top of the shop.</p>
+              <label class="btn btn-small add-photo">Choose…<input type="file" id="st-logo-file" accept="image/*" hidden></label>
+              <button type="button" class="btn btn-small" data-logo-remove="logo">Remove</button></div>
+          </div>
+          <div class="logo-row">
+            <div class="logo-prev" id="st-icon-prev"></div>
+            <div><b>Icon</b><p class="note">Next to the name, in the browser tab and on this app's icon.</p>
+              <label class="btn btn-small add-photo">Choose…<input type="file" id="st-icon-file" accept="image/*" hidden></label>
+              <button type="button" class="btn btn-small" data-logo-remove="icon">Remove</button></div>
+          </div>
+          <p class="note">A white background is removed automatically.</p>
+        </fieldset>
+
+        <p class="error form-error" hidden></p>
+        <div class="form-btns">
+          <button type="submit" class="btn btn-primary save-btn">Save &amp; publish</button>
+        </div>
+        <p class="note">Online orders and Firebase are set up in the Store Editor on your computer.
+          <a href="#" id="gh-disconnect">Disconnect GitHub on this device</a></p>
       </form>
     </section>
   </main>

@@ -13,7 +13,8 @@
 | `downloads.html`, `downloads.js` | The Downloads page. |
 | `downloads/` | Files you share on the Downloads page (created when you add the first one). |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
-| `admin.html`, `admin.js`, `admin.css` | Your private admin page (orders + items from your phone). |
+| `admin.html`, `admin.js`, `admin.css` | Your private admin page / phone app (orders, items, timelapses, downloads, settings). |
+| `admin.webmanifest`, `admin-sw.js`, `images/app-icon-*.png` | Let the admin page install as an app on your phone. |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
 
 The `.exe` never gets uploaded to your website (`.gitignore` leaves it out).
@@ -190,27 +191,37 @@ The editor stays signed in to your owner account between launches. Check the **O
 - **Turning it off:** untick the box in **⚙ Set up online orders** and Publish. The shop goes back to PayPal/email buttons, and your past orders stay in Firebase.
 - **Password resets:** customers can click "Forgot your password?". Firebase emails them a reset link.
 
-## Admin page (manage the shop from your phone)
+## Admin app (manage the shop from your phone)
 
-Your website has a private admin page that only you can use:
+Your website has a private admin page that only you can use. You can install it on your phone as an app:
 
-**https://hunter-3dprints.github.io/website-demo/admin.html**
+**https://hunter-3dprints.github.io/admin.html**
 
-Bookmark it (or "Add to Home Screen" on your phone). It isn't linked anywhere on the shop.
+**Real Android app:** there's also an installable app (an .apk file) in `Documents\Shop admin app`. See the README there. It does the same things as this page.
 
-**Orders tab.** Sign in with your **owner account** (the one the Store Editor uses for orders). You can approve orders (the PayPal.me link fills in for you), mark them paid or shipped with tracking, decline, email the customer or delete. It's the same as the editor's Orders tab. Anyone else who signs in just sees "Not allowed", and the database refuses them anyway.
+**Installing it on Android:** open that link in **Chrome**, then tap **📲 Install** at the top (or Chrome's ⋮ menu → **Install app** / **Add to Home screen**). It gets an icon made from your shop icon and opens full-screen like a normal app. On a computer it works in any browser. The page isn't linked anywhere on the shop.
 
-**Items tab.** Add, edit, reorder and delete items, and upload photos straight from your phone's camera roll. **Save & publish** puts the change live on the website in about a minute.
+The app has five tabs (along the bottom on a phone):
 
-The first time on each phone or computer, the Items tab asks you to connect to GitHub. Follow the steps on the page to make a **fine-grained token**:
+- **Orders.** Sign in with your **owner account** (the one the Store Editor uses for orders). Approve orders (the PayPal.me link fills in for you), mark them paid or shipped with tracking, decline, email the customer or delete. Anyone else who signs in just sees "Not allowed", and the database refuses them anyway.
+- **Items.** Add, edit, reorder and delete items, with photos straight from your camera or gallery.
+- **Timelapses.** Add a video from your phone, or paste a YouTube link, and link it to an item.
+- **Downloads.** Share a file (model, Stream Deck plugin, zip…) or a link, with a picture, version and license. Uploading a new version of the same file keeps its download link the same.
+- **Settings.** Shop name, tagline, about text, contact email, currency, PayPal.me, **Catalog only / Show prices**, contact links, and your logo and icon (a white background is removed automatically).
+
+**Save & publish** puts each change live on the website in about a minute. The phone's Back button closes a form without saving.
+
+**File size:** from the app, videos and download files can be up to **50 MB**. For bigger ones use the Store Editor on your computer (up to 95 MB), or upload to YouTube / Google Drive and paste the link.
+
+**Still done on the computer:** turning online orders on/off and the Firebase setup.
+
+The first time on each phone or computer, the app asks you to connect to GitHub. Follow the steps on the page to make a **fine-grained token**:
 - **Repository access:** only your store's repository.
 - **Permissions:** **Contents** set to **Read and write**, nothing else.
 
-The key is saved only in that browser. If you lose a phone, delete the token on GitHub (Settings → Developer settings → Fine-grained tokens) and it stops working immediately. When the token expires, tap **Disconnect GitHub on this device** and connect with a new one.
+The key is saved only on that phone or browser. If you lose a phone, delete the token on GitHub (Settings → Developer settings → Fine-grained tokens) and it stops working immediately. When the token expires, tap **Disconnect GitHub on this device** (at the bottom of Settings) and connect with a new one.
 
-**Using both the admin page and the Store Editor is fine.** The editor downloads your admin-page changes when it opens and again whenever you click Publish. It combines them item by item, so nothing gets overwritten. If you edit the same item in both places, both edits are kept. Where you changed the same field in both places, the editor's version wins.
-
-Timelapses, logos and store settings are still edited in the Store Editor.
+**Using both the app and the Store Editor is fine.** The editor downloads your app changes when it opens and again whenever you click Publish. It combines them piece by piece (each item, timelapse, download and setting), so nothing gets overwritten. If you change the very same field in both places before publishing, the editor's version wins.
 
 ## Customizing the look
 Open `style.css` in Notepad. The colors at the top control the whole site.
