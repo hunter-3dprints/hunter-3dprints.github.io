@@ -412,7 +412,7 @@ async function gh(path, opts = {}) {
 
 function ghError(e) {
   if (e.status === 401) return "GitHub didn't accept the key. Check you copied the whole token. If it has expired, tap “Disconnect GitHub” and connect with a new one.";
-  if (e.status === 403) return "The key isn't allowed to save. Make sure it has Contents: Read and write for this repository.";
+  if (e.status === 403) return `The key isn't allowed to save to ${items.repo || "this repository"}. On GitHub, open Settings → Developer settings → Fine-grained tokens, edit this key: under Repository access pick ${items.repo || "your shop's repository"}, and under Permissions set Contents to “Read and write”. Then try again: the same key works once it’s changed, no need to make a new one.` + (e.message && e.message !== "no write access" ? ` (GitHub said: ${e.message})` : "");
   if (e.status === 404) return "Repository not found. Check the name and that the token can access it.";
   if (e instanceof TypeError) return "Couldn't reach GitHub. Check your internet connection.";
   return "GitHub error: " + e.message;
@@ -440,6 +440,12 @@ $("gh-form").addEventListener("submit", async (e) => {
     if (repo.permissions && !repo.permissions.push) {
       throw Object.assign(new Error("no write access"), { status: 403 });
     }
+    // Make sure the key can really write (a read-only key can still see a public repo).
+    // A loose blob changes nothing on the site and GitHub cleans it up later.
+    await gh(`/repos/${items.repo}/git/blobs`, {
+      method: "POST",
+      body: JSON.stringify({ content: "write check", encoding: "utf-8" }),
+    });
     const saved = JSON.stringify({ token: items.token, repo: items.repo });
     if ($("gh-remember").checked) localStorage.setItem(TOKEN_KEY, saved);
     else sessionStorage.setItem(TOKEN_KEY, saved);
