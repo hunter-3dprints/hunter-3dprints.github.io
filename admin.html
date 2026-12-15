@@ -316,6 +316,25 @@
 
   <div id="toast" class="toast" hidden></div>
 
+  <!-- Crop a timelapse before uploading (keeps people walking past the printer out of the video) -->
+  <div id="crop-modal" class="crop-modal" hidden>
+    <div class="crop-box">
+      <h3 id="crop-head">Crop the video</h3>
+      <p class="note" id="crop-help">Drag the box over the part to keep. Drag its corners to resize it. Everything outside is cut out of the video.</p>
+      <div class="crop-stage" id="crop-stage">
+        <canvas id="crop-canvas"></canvas>
+        <div class="crop-rect" id="crop-rect"><i data-c="lt"></i><i data-c="rt"></i><i data-c="lb"></i><i data-c="rb"></i></div>
+      </div>
+      <p class="note" id="crop-size"></p>
+      <div class="crop-progress" id="crop-progress" hidden><div id="crop-bar"></div></div>
+      <div class="crop-actions" id="crop-actions">
+        <button type="button" class="btn btn-small" id="crop-cancel">Cancel</button>
+        <button type="button" class="btn btn-small" id="crop-full">Keep whole video</button>
+        <button type="button" class="btn btn-primary btn-small" id="crop-ok">✂ Crop video</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="admin.js"></script>
 </body>
 </html>

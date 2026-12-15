@@ -150,3 +150,21 @@
   .i-open { gap: 10px; padding: 8px 10px; }
   .i-open img, .i-noimg { width: 48px; height: 48px; }
 }
+
+/* ===== Crop a timelapse ===== */
+.crop-modal { position: fixed; inset: 0; z-index: 200; background: rgba(20, 18, 16, .72); display: grid; place-items: center; padding: 14px; }
+.crop-box { background: var(--surface, #fff); border-radius: 16px; padding: 16px; width: min(760px, 100%); max-height: 100%; overflow: auto; }
+.crop-box h3 { margin: 0 0 4px; }
+.crop-box .note { margin: 4px 0 10px; }
+.crop-stage { position: relative; touch-action: none; user-select: none; background: #000; border-radius: 8px; overflow: hidden; line-height: 0; }
+.crop-stage canvas { width: 100%; height: auto; display: block; }
+.crop-rect { position: absolute; border: 3px solid #ff6a2b; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55); cursor: move; }
+.crop-rect i { position: absolute; width: 22px; height: 22px; background: #fff; border: 2px solid #ff6a2b; border-radius: 50%; }
+.crop-rect i[data-c="lt"] { left: -13px; top: -13px; cursor: nwse-resize; }
+.crop-rect i[data-c="rt"] { right: -13px; top: -13px; cursor: nesw-resize; }
+.crop-rect i[data-c="lb"] { left: -13px; bottom: -13px; cursor: nesw-resize; }
+.crop-rect i[data-c="rb"] { right: -13px; bottom: -13px; cursor: nwse-resize; }
+.crop-stage.working .crop-rect { display: none; }
+.crop-progress { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; margin: 6px 0 10px; }
+.crop-progress div { height: 100%; width: 0; background: #e8572a; transition: width .2s; }
+.crop-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }

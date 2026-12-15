@@ -5,6 +5,7 @@
 | File | What it is |
 |---|---|
 | **Store Editor.exe** | The program you use to add, edit and publish items. Keep it in this folder. |
+| `ffmpeg.exe` | Used by the editor to crop timelapse videos. Keep it next to Store Editor.exe. Never published. |
 | `products.json` | Your items and store info. The editor writes this file. |
 | `images/` | Your product photos and logos. The editor copies them here for you. |
 | `videos/` | Your timelapse videos (created when you add the first one). |
@@ -133,6 +134,7 @@ Each video has its own share link. Open it in the gallery and copy the address, 
 
 - **Video file:** click **Choose video file…**. MP4 works best. GitHub can't store files over 100 MB, so the editor stops at 95 MB.
   Your whole site can be up to about 1 GB, so a handful of short clips is fine.
+- **Cropping (keeps people out of the video):** after you choose a video, a window shows a picture from it with an orange box. Drag the box over the part to keep (drag its corners to resize it), then click **✂ Crop video**. Everything outside the box is cut out of the video file itself, so nobody standing near the printer ends up on your site. The box remembers where you put it last, so for the next video you usually just click **✂ Crop video**. **Keep whole video** skips it. To crop a video you added earlier, click **✂ Crop…** next to it. This uses `ffmpeg.exe` in this folder; keep it next to `Store Editor.exe` (it's never published). The phone app crops too: it plays the video once while cropping, so keep the screen on until it's done.
 - **YouTube link (better for big or long videos):** upload the video to YouTube (set it to **Unlisted** if you don't want it in search), then paste the link. The video still plays right on your site.
 - **Show with item:** links the video to an item. That item's popup gets a **▶ Watch it being printed** button, and the video gets a **See this item in the shop** button.
 - **Too big?** Shrink it with the free app HandBrake (https://handbrake.fr). The "Fast 1080p30" preset usually cuts timelapses down a lot.

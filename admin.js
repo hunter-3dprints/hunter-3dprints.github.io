@@ -910,9 +910,164 @@ function findIn(list, test, what) {
 }
 
 // ===================================================================
+// CROPPING A TIMELAPSE (in the phone/browser: plays the video once and records the box)
+// ===================================================================
+const DEFAULT_TIMELAPSE_CROP = { x: 0.25, y: 0, w: 0.75, h: 1 };
+
+function recorderType() {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return "";
+  return ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+    .find((t) => MediaRecorder.isTypeSupported(t)) || "";
+}
+
+// Fractions -> whole, even pixel numbers inside the video
+function cropPixels(c, vw, vh) {
+  const even = (n) => Math.max(16, Math.round(n / 2) * 2);
+  const w = Math.min(even(c.w * vw), vw - (vw % 2)), h = Math.min(even(c.h * vh), vh - (vh % 2));
+  const x = Math.min(Math.max(0, Math.round((c.x * vw) / 2) * 2), vw - w);
+  const y = Math.min(Math.max(0, Math.round((c.y * vh) / 2) * 2), vh - h);
+  return { x, y, w, h };
+}
+
+// Shows the crop box over a frame of the video. Resolves to null (cancelled),
+// {file: original} (keep whole video) or {file: croppedFile, crop}.
+function cropDialog(file, startCrop) {
+  return new Promise((resolve) => {
+    const type = recorderType();
+    if (!type) return resolve({ file });               // this phone/browser can't record video: upload as is
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.src = url;
+    const modal = $("crop-modal"), stage = $("crop-stage"), canvas = $("crop-canvas"), rect = $("crop-rect");
+    let box = { ...startCrop }, vw = 0, vh = 0, done = false, cancelRun = null;
+
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      modal.hidden = true;
+      stage.classList.remove("working");
+      URL.revokeObjectURL(url);
+      video.removeAttribute("src");
+      video.load();
+      $("crop-ok").onclick = $("crop-full").onclick = $("crop-cancel").onclick = null;
+      stage.onpointerdown = null;
+      resolve(val);
+    };
+
+    const draw = () => {
+      rect.style.left = box.x * 100 + "%";
+      rect.style.top = box.y * 100 + "%";
+      rect.style.width = box.w * 100 + "%";
+      rect.style.height = box.h * 100 + "%";
+      const p = cropPixels(box, vw, vh);
+      $("crop-size").textContent = `Video will be ${p.w} × ${p.h} pixels (from ${vw} × ${vh}).`;
+    };
+
+    video.onerror = () => finish({ file });            // a format the phone can't play: upload as is
+    video.onloadedmetadata = () => {
+      vw = video.videoWidth;
+      vh = video.videoHeight;
+      if (!vw || !vh) return finish({ file });
+      video.currentTime = Math.min(1, (video.duration || 2) / 2);
+    };
+    video.onseeked = () => {
+      if (done || modal.hidden === false) return;
+      canvas.width = vw;
+      canvas.height = vh;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      $("crop-head").textContent = "Crop the video";
+      $("crop-help").hidden = false;
+      $("crop-progress").hidden = true;
+      $("crop-actions").hidden = false;
+      $("crop-ok").hidden = $("crop-full").hidden = false;
+      modal.hidden = false;
+      draw();
+    };
+
+    // Dragging the box (works with fingers and a mouse)
+    stage.onpointerdown = (e) => {
+      if (stage.classList.contains("working")) return;
+      const r = stage.getBoundingClientRect();
+      const corner = e.target.dataset?.c || (e.target === rect ? "move" : "");
+      if (!corner) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, b0 = { ...box }, MIN = 0.08;
+      const move = (ev) => {
+        const dx = (ev.clientX - sx) / r.width, dy = (ev.clientY - sy) / r.height;
+        let { x, y, w, h } = b0;
+        if (corner === "move") {
+          x = Math.min(Math.max(0, x + dx), 1 - w);
+          y = Math.min(Math.max(0, y + dy), 1 - h);
+        } else {
+          let x1 = x + w, y1 = y + h;
+          if (corner[0] === "l") x = Math.min(Math.max(0, x + dx), x1 - MIN); else x1 = Math.max(Math.min(1, x1 + dx), x + MIN);
+          if (corner[1] === "t") y = Math.min(Math.max(0, y + dy), y1 - MIN); else y1 = Math.max(Math.min(1, y1 + dy), y + MIN);
+          w = x1 - x;
+          h = y1 - y;
+        }
+        box = { x, y, w, h };
+        draw();
+      };
+      const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", up);
+    };
+
+    $("crop-cancel").onclick = () => (cancelRun ? cancelRun() : finish(null));
+    $("crop-full").onclick = () => finish({ file });
+    $("crop-ok").onclick = async () => {
+      if (box.w > 0.995 && box.h > 0.995) return finish({ file });
+      const crop = Object.fromEntries(Object.entries(box).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]));
+      const p = cropPixels(crop, vw, vh);
+      stage.classList.add("working");
+      $("crop-head").textContent = "✂ Cropping…";
+      $("crop-help").hidden = true;
+      $("crop-size").textContent = "Keep this screen open until it's done. It takes as long as the video plays.";
+      $("crop-ok").hidden = $("crop-full").hidden = true;
+      $("crop-progress").hidden = false;
+      canvas.width = p.w;
+      canvas.height = p.h;
+      const ctx = canvas.getContext("2d");
+      const paint = () => ctx.drawImage(video, p.x, p.y, p.w, p.h, 0, 0, p.w, p.h);
+      const stream = canvas.captureStream(30);
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(8e6, Math.max(2e6, p.w * p.h * 2.5)) });
+      const chunks = [];
+      let stopped = false;
+      rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+      cancelRun = () => { stopped = true; video.pause(); rec.state !== "inactive" && rec.stop(); finish(null); };
+      const loop = () => {
+        if (stopped) return;
+        paint();
+        $("crop-bar").style.width = Math.min(100, (video.currentTime / (video.duration || 1)) * 100) + "%";
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
+      };
+      rec.onstop = () => {
+        if (done) return;
+        const ext = type.includes("mp4") ? ".mp4" : ".webm";
+        const out = new File(chunks, file.name.replace(/\.[^.]+$/, "") + "-cropped" + ext, { type: type.split(";")[0] });
+        $("crop-ok").hidden = $("crop-full").hidden = false;
+        finish(out.size ? { file: out, crop } : { file });
+      };
+      video.onended = () => { stopped = true; paint(); setTimeout(() => rec.state !== "inactive" && rec.stop(), 150); };
+      video.onseeked = null;
+      video.currentTime = 0;
+      await new Promise((r) => (video.onseeked = r));
+      video.onseeked = null;
+      paint();
+      rec.start(500);
+      try { await video.play(); } catch { cancelRun(); return; }
+      loop();
+    };
+  });
+}
+
+// ===================================================================
 // TIMELAPSES
 // ===================================================================
-const tl = { editing: null, key: "", video: "", newVideo: null };
+const tl = { editing: null, key: "", video: "", newVideo: null, crop: null };
 const tlKey = (t) => t.video || t.youtube || t.title || "";
 
 function renderTimelapses() {
@@ -967,6 +1122,7 @@ function editTimelapse(i) {
   tl.key = t ? tlKey(t) : "";
   tl.video = t?.video || "";
   tl.newVideo = null;
+  tl.crop = null;
   $("tl-form-title").textContent = t ? "Edit timelapse" : "New timelapse";
   $("tl-delete").hidden = !t;
   $("tl-title").value = t?.title || "";
@@ -985,12 +1141,20 @@ function editTimelapse(i) {
 
 $("tl-new").addEventListener("click", () => items.data && editTimelapse(null));
 
-$("tl-video").addEventListener("change", (e) => {
-  const f = e.target.files[0];
+$("tl-video").addEventListener("change", async (e) => {
+  let f = e.target.files[0];
   e.target.value = "";
-  if (!f || tooBig(f)) return;
+  if (!f) return;
+  const picked = f.name;
+  const res = await cropDialog(f, items.data?.store?.timelapse_crop || DEFAULT_TIMELAPSE_CROP);
+  if (!res) return;                                   // cancelled
+  if (res.file) {
+    f = res.file;
+    tl.crop = res.crop;                                // remembered for next time (saved with the timelapse)
+  }
+  if (tooBig(f)) return;
   tl.newVideo = f;
-  if (!$("tl-title").value.trim()) $("tl-title").value = f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
+  if (!$("tl-title").value.trim()) $("tl-title").value = picked.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
   showTlVideo();
 });
 $("tl-video-remove").addEventListener("click", () => {
@@ -1024,7 +1188,9 @@ $("tl-form").addEventListener("submit", async (e) => {
       product: $("tl-product").value, hidden: $("tl-hidden").checked,
     };
     const key = tl.key, isNew = tl.editing < 0;
+    const crop = tl.crop;
     const ok = await publish((data) => {
+      if (crop) data.store.timelapse_crop = crop;
       if (isNew) data.timelapses.push(fields);
       else {
         const i = findIn(data.timelapses, (x) => tlKey(x) === key, "timelapse");

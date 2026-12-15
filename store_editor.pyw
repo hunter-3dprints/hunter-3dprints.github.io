@@ -12,6 +12,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -623,6 +624,226 @@ def youtube_id(url):
     return m.group(1) if m else ""
 
 
+# ----- Cropping timelapse videos (keeps people walking past the printer out of the video) -----
+# Starting box before one has been saved: cuts off the left quarter of the camera picture
+DEFAULT_TIMELAPSE_CROP = {"x": 0.25, "y": 0.0, "w": 0.75, "h": 1.0}
+
+
+def find_ffmpeg():
+    """ffmpeg.exe next to the editor (not published: *.exe is ignored), else the Python package, else PATH."""
+    here = os.path.join(SITE_DIR, "ffmpeg.exe")
+    if os.path.exists(here):
+        return here
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return shutil.which("ffmpeg") or ""
+
+
+def _run_quiet(cmd, **kw):
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    return subprocess.run(cmd, capture_output=True, creationflags=flags, **kw)
+
+
+def video_frame(ffmpeg, path):
+    """A still picture from the video (about 1 second in) as a PIL image, plus the video's size."""
+    import io
+    for at in ("1", "0"):
+        r = _run_quiet([ffmpeg, "-hide_banner", "-ss", at, "-i", path, "-frames:v", "1",
+                        "-f", "image2pipe", "-vcodec", "png", "-"], timeout=60)
+        if r.returncode == 0 and r.stdout:
+            img = Image.open(io.BytesIO(r.stdout))
+            img.load()
+            return img
+    raise RuntimeError(r.stderr.decode("utf-8", "replace")[-400:])
+
+
+def video_duration(ffmpeg, path):
+    r = _run_quiet([ffmpeg, "-hide_banner", "-i", path], timeout=60)
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr.decode("utf-8", "replace"))
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else 0
+
+
+def crop_box(crop, vw, vh):
+    """Fractions {x,y,w,h} -> whole, even pixel numbers inside the video."""
+    w = max(16, int(round(crop["w"] * vw / 2)) * 2)
+    h = max(16, int(round(crop["h"] * vh / 2)) * 2)
+    w, h = min(w, vw - vw % 2), min(h, vh - vh % 2)
+    x = min(max(0, int(round(crop["x"] * vw / 2)) * 2), vw - w)
+    y = min(max(0, int(round(crop["y"] * vh / 2)) * 2), vh - h)
+    return w, h, x, y
+
+
+def crop_video(ffmpeg, src, dest, crop, size, progress=None):
+    """Re-encodes src into dest (MP4) keeping only the crop area. Raises on failure."""
+    w, h, x, y = crop_box(crop, *size)
+    total = video_duration(ffmpeg, src) or 1
+    cmd = [ffmpeg, "-hide_banner", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a:0?",
+           "-vf", f"crop={w}:{h}:{x}:{y},format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "22",
+           "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dest]
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    proc = subprocess.Popen(cmd, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL, creationflags=flags)
+    tail, buf = "", b""
+    while True:
+        ch = proc.stderr.read(256)
+        if not ch:
+            break
+        buf += ch
+        parts = re.split(rb"[\r\n]", buf)
+        buf = parts.pop()
+        for line in parts:
+            t = line.decode("utf-8", "replace")
+            tail = (tail + "\n" + t)[-600:]
+            m = re.search(r"time=(\d+):(\d+):([\d.]+)", t)
+            if m and progress:
+                done = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+                progress(min(1.0, done / total))
+    if proc.wait() != 0 or not os.path.exists(dest):
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+        raise RuntimeError(tail.strip()[-400:] or "ffmpeg failed")
+
+
+class CropDialog(tk.Toplevel):
+    """Shows a frame of the video; drag the box to choose what stays in the video."""
+    HANDLE = 9
+
+    def __init__(self, app, frame, crop=None):
+        super().__init__(app)
+        self.title("Crop timelapse")
+        self.transient(app)
+        self.resizable(False, False)
+        self.result = None   # {"x","y","w","h"} fractions, or "full" to keep the whole video
+        self.vw, self.vh = frame.size
+        scale = min(760 / self.vw, 480 / self.vh, 1.0)
+        self.cw, self.ch = int(self.vw * scale), int(self.vh * scale)
+        self.photo = ImageTk.PhotoImage(frame.convert("RGB").resize((self.cw, self.ch), Image.LANCZOS))
+
+        f = ttk.Frame(self, padding=14)
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, text="Drag the box over the part to keep. Drag its edges or corners to resize it.\n"
+                          "Everything outside the box is cut out of the video, so people walking past don't show.",
+                  style="Muted.TLabel", justify="left").pack(anchor="w", pady=(0, 8))
+        self.cv = tk.Canvas(f, width=self.cw, height=self.ch, highlightthickness=0, cursor="fleur", bg="#000")
+        self.cv.pack()
+        self.cv.create_image(0, 0, image=self.photo, anchor="nw")
+        c = crop or {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+        self.box = [c["x"] * self.cw, c["y"] * self.ch, (c["x"] + c["w"]) * self.cw, (c["y"] + c["h"]) * self.ch]
+        self.shades = [self.cv.create_rectangle(0, 0, 0, 0, fill="#000", stipple="gray50", outline="") for _ in range(4)]
+        self.rect = self.cv.create_rectangle(0, 0, 0, 0, outline="#ff6a2b", width=3)
+        self.handles = [self.cv.create_rectangle(0, 0, 0, 0, fill="#fff", outline="#ff6a2b") for _ in range(4)]
+        self.size_lbl = ttk.Label(f, text="", style="Muted.TLabel")
+        self.size_lbl.pack(anchor="w", pady=(6, 0))
+        self.draw()
+        self.cv.bind("<ButtonPress-1>", self.press)
+        self.cv.bind("<B1-Motion>", self.drag)
+        self.cv.bind("<Motion>", self.hover)
+
+        b = ttk.Frame(f)
+        b.pack(fill="x", pady=(12, 0))
+        ttk.Button(b, text="Reset box", command=self.reset).pack(side="left")
+        ttk.Button(b, text="Cancel", command=self.destroy).pack(side="right")
+        ttk.Button(b, text="✂ Crop video", style="Big.TButton", command=self.ok).pack(side="right", padx=8)
+        ttk.Button(b, text="Keep whole video", command=self.full).pack(side="right")
+        self.bind("<Return>", lambda e: self.ok())
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.grab_set()
+        self.focus_set()
+
+    def draw(self):
+        x0, y0, x1, y1 = self.box
+        W, H = self.cw, self.ch
+        for item, r in zip(self.shades, ((0, 0, W, y0), (0, y1, W, H), (0, y0, x0, y1), (x1, y0, W, y1))):
+            self.cv.coords(item, *r)
+        self.cv.coords(self.rect, x0, y0, x1, y1)
+        k = self.HANDLE / 2
+        for item, (hx, hy) in zip(self.handles, ((x0, y0), (x1, y0), (x0, y1), (x1, y1))):
+            self.cv.coords(item, hx - k, hy - k, hx + k, hy + k)
+        w, h, _, _ = crop_box(self.fractions(), self.vw, self.vh)
+        self.size_lbl.config(text=f"Video will be {w} × {h} pixels (from {self.vw} × {self.vh}).")
+
+    def where(self, x, y):
+        """Which part of the box is under the mouse: edges ('l','r','t','b' combined), 'move' or ''."""
+        x0, y0, x1, y1 = self.box
+        g = 10
+        part = ""
+        if y0 - g <= y <= y1 + g:
+            if abs(x - x0) <= g: part += "l"
+            elif abs(x - x1) <= g: part += "r"
+        if x0 - g <= x <= x1 + g:
+            if abs(y - y0) <= g: part += "t"
+            elif abs(y - y1) <= g: part += "b"
+        if not part and x0 < x < x1 and y0 < y < y1:
+            part = "move"
+        return part
+
+    def hover(self, e):
+        p = self.where(e.x, e.y)
+        cur = {"l": "sb_h_double_arrow", "r": "sb_h_double_arrow", "t": "sb_v_double_arrow", "b": "sb_v_double_arrow",
+               "lt": "size_nw_se", "rb": "size_nw_se", "rt": "size_ne_sw", "lb": "size_ne_sw", "move": "fleur"}
+        self.cv.config(cursor=cur.get(p, "crosshair"))
+
+    def press(self, e):
+        self.mode = self.where(e.x, e.y)
+        self.start = (e.x, e.y, list(self.box))
+        if not self.mode:              # start a brand-new box
+            self.mode = "rb"
+            self.start = (e.x, e.y, [e.x, e.y, e.x, e.y])
+
+    def drag(self, e):
+        sx, sy, b = self.start
+        dx, dy = e.x - sx, e.y - sy
+        x0, y0, x1, y1 = b
+        W, H, MIN = self.cw, self.ch, 24
+        if self.mode == "move":
+            dx = max(-x0, min(W - x1, dx))
+            dy = max(-y0, min(H - y1, dy))
+            x0, x1, y0, y1 = x0 + dx, x1 + dx, y0 + dy, y1 + dy
+        else:
+            if "l" in self.mode: x0 = max(0, min(x1 - MIN, x0 + dx))
+            if "r" in self.mode: x1 = min(W, max(x0 + MIN, x1 + dx))
+            if "t" in self.mode: y0 = max(0, min(y1 - MIN, y0 + dy))
+            if "b" in self.mode: y1 = min(H, max(y0 + MIN, y1 + dy))
+        self.box = [x0, y0, x1, y1]
+        self.draw()
+
+    def fractions(self):
+        x0, y0, x1, y1 = self.box
+        return {"x": round(x0 / self.cw, 4), "y": round(y0 / self.ch, 4),
+                "w": round((x1 - x0) / self.cw, 4), "h": round((y1 - y0) / self.ch, 4)}
+
+    def reset(self):
+        self.box = [0, 0, self.cw, self.ch]
+        self.draw()
+
+    def ok(self):
+        c = self.fractions()
+        self.result = "full" if c["w"] > 0.995 and c["h"] > 0.995 else c
+        self.destroy()
+
+    def full(self):
+        self.result = "full"
+        self.destroy()
+
+
+class BusyWindow(tk.Toplevel):
+    def __init__(self, app, text):
+        super().__init__(app)
+        self.title("Please wait")
+        self.transient(app)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", lambda: None)
+        f = ttk.Frame(self, padding=18)
+        f.pack()
+        ttk.Label(f, text=text).pack(anchor="w")
+        self.bar = ttk.Progressbar(f, length=320, maximum=1.0)
+        self.bar.pack(pady=(10, 0))
+        self.grab_set()
+
+
 class TimelapseMixin:
     def _build_timelapse_tab(self):
         f = self.tl_tab
@@ -669,6 +890,7 @@ class TimelapseMixin:
         vf = ttk.Frame(g)
         vf.grid(row=2, column=1, sticky="w", pady=(12, 4))
         ttk.Button(vf, text="Choose video file…", command=self.tl_choose_video).pack(side="left")
+        ttk.Button(vf, text="✂ Crop…", command=self.tl_crop_current).pack(side="left", padx=(6, 0))
         ttk.Button(vf, text="Remove", command=self.tl_remove_video).pack(side="left", padx=6)
         self.tl_file_lbl = ttk.Label(g, text="", style="Muted.TLabel", wraplength=330)
         self.tl_file_lbl.grid(row=3, column=1, sticky="w")
@@ -853,6 +1075,12 @@ class TimelapseMixin:
             return
         os.makedirs(VIDEO_DIR, exist_ok=True)
         t = self.data["timelapses"][self.tl_current]
+        crop = self.tl_ask_crop(src)
+        if crop is None:
+            return
+        if crop != "full":
+            self.tl_crop_into(t, src, crop)
+            return
         base = slugify(t.get("title") or "timelapse")
         n = 1
         while os.path.exists(os.path.join(VIDEO_DIR, f"{base}-{n}{ext}")):
@@ -872,6 +1100,95 @@ class TimelapseMixin:
         self.tl_forget_file(old)
         self.tl_show_file()
         self.tl_changed()
+
+    # ----- cropping -----
+    def tl_ask_crop(self, src):
+        """Shows the crop box (set to the last crop used). Returns fractions, "full", or None (cancelled)."""
+        ffmpeg = find_ffmpeg()
+        if not ffmpeg or not HAVE_PIL:
+            return "full"            # can't crop on this computer: keep the video as it is
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            frame = video_frame(ffmpeg, src)
+        except Exception:
+            return "full"            # not a video ffmpeg understands: just use it as it is
+        finally:
+            self.config(cursor="")
+        d = CropDialog(self, frame, self.data["store"].get("timelapse_crop") or DEFAULT_TIMELAPSE_CROP)
+        self.wait_window(d)
+        if d.result is None:
+            return None
+        self._tl_frame_size = frame.size
+        if d.result != "full":
+            if self.data["store"].get("timelapse_crop") != d.result:
+                self.data["store"]["timelapse_crop"] = d.result   # remembered for the next video (also on the phone)
+                self.mark_dirty()
+        return d.result
+
+    def tl_crop_into(self, t, src, crop):
+        """Crops src into a new MP4 in videos/ and points the timelapse at it."""
+        base = slugify(t.get("title") or "timelapse")
+        n = 1
+        while any(os.path.exists(os.path.join(VIDEO_DIR, f"{base}-{n}{e}")) for e in (".mp4", ".webm", ".mov", ".m4v")):
+            n += 1
+        rel = f"videos/{base}-{n}.mp4"
+        dest = os.path.join(SITE_DIR, rel)
+        busy = BusyWindow(self, "✂ Cropping the video…")
+        result = {}
+
+        def work():
+            try:
+                crop_video(find_ffmpeg(), src, dest, crop, self._tl_frame_size,
+                           progress=lambda f: self.after(0, lambda: busy.bar.configure(value=f)))
+            except Exception as e:
+                result["error"] = e
+
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+        while th.is_alive():
+            self.update()
+            time.sleep(0.03)
+        busy.destroy()
+        if "error" in result:
+            messagebox.showerror("Crop video", f"Couldn't crop the video:\n{result['error']}")
+            return False
+        old = t.get("video")
+        t["video"] = rel
+        if os.path.getsize(dest) / 1e6 > VIDEO_HARD_LIMIT_MB:
+            messagebox.showwarning("Video too big", "The cropped video is still over GitHub's 100 MB limit. "
+                                   "Upload it to YouTube instead.")
+        self.tl_forget_file(old if old != rel else None)
+        self.tl_show_file()
+        self.tl_changed()
+        return True
+
+    def tl_crop_current(self):
+        """Crops the video this timelapse already has (e.g. ones added before cropping existed)."""
+        if self.tl_current is None:
+            return
+        t = self.data["timelapses"][self.tl_current]
+        path = t.get("video")
+        if not path or not os.path.exists(os.path.join(SITE_DIR, path)):
+            messagebox.showinfo("Crop video", "Choose a video file first.")
+            return
+        if not find_ffmpeg():
+            messagebox.showerror("Crop video", "Cropping needs ffmpeg.exe in the same folder as Store Editor.exe.")
+            return
+        src = os.path.join(SITE_DIR, path)
+        crop = self.tl_ask_crop(src)
+        if crop in (None, "full"):
+            return
+        # crop from a temporary copy, so the original is only removed once the new one is ready
+        tmp = os.path.join(tempfile.gettempdir(), "store-editor-crop" + os.path.splitext(path)[1])
+        shutil.copy2(src, tmp)
+        try:
+            self.tl_crop_into(t, tmp, crop)
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
     def tl_remove_video(self):
         if self.tl_current is None:
