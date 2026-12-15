@@ -155,6 +155,31 @@
       "coming_soon": false,
       "featured": false,
       "hidden": false
+    },
+    {
+      "id": "turbo-keychain",
+      "name": "Turbo keychain",
+      "price": 2,
+      "category": "keychains",
+      "subcategory": "interactive",
+      "description": "",
+      "images": [
+        "images/turbo-keychain-mxp2z9wb0.jpg",
+        "images/turbo-keychain-mxp2z9wb1.jpg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "Black",
+        "white"
+      ],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
     }
   ],
   "timelapses": [
