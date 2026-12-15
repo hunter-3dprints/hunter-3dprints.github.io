@@ -221,6 +221,20 @@
       "image": "images/dl-3d-printer-status-share-1.jpg",
       "updated": "2026-12-14",
       "hidden": false
+    },
+    {
+      "id": "meshingaround",
+      "title": "MeshingAround",
+      "category": "",
+      "description": "MeshingAround is a simplified but powerfull 3d modeling software based 3d printing.\n\n*THIS IS NOT A SLICER*\n\n## What you can do\n\n- **Start from a template.** Keychains, pet tags, name signs, bookmarks, coasters, plant pots, phone stands, boxes with lids and more. Change the words and it's ready to print.\n- **Build with simple shapes.** Boxes, cylinders, spheres, text, symbols and holes. Drag them into place, and use holes to cut shapes out.\n- **Text in 160+ fonts.** Raise it, press it in, curve it, or wrap it onto a curved part. Stencil fonts make clean cut-out letters.\n- **Print in more than one colour.** Give each part its own filament colour from your own colour library. MeshingAround sends a colour file to Bambu Studio, ready for an AMS.\n- **Split colour.** Cut a part partway up and give the top a new colour, like a white top on a black coaster.\n- **Text or a logo on the bottom.** Print a name, a thank-you or your logo into the first layers, mirrored so it reads right when you flip the print.\n- **Inserts and recesses.** Cut a recess and drop a part into it, so the hole doesn't remove the insert.\n- **Turn a picture into a shape.** Trace a logo, drawing or silhouette into a solid part.\n- **Sculpt with clay.** Push, pull and smooth shapes with brushes, like modelling clay.\n- **Model a real place.** Find your town on a map and turn its buildings, roads and hills into a 3D print.\n- **Fill the plate.** Make a whole plate of copies, spaced safely apart.\n- **Name keychains in bulk.** Paste a list of names and get a plate full of keychains.\n- **Bring in models you already have.** Open STL, 3MF, OBJ and other files to add text, cut holes, or make one spot longer with **Cut & extend**.\n- **Photo to 3D (AI).** Turn photos into a 3D model on a Windows PC with an NVIDIA graphics card.",
+      "file": "",
+      "size": 0,
+      "url": "https://drive.google.com/file/d/193Ims4-EjDWvpAv8wFT8vjBgUiGQ9a-Q/view?usp=sharing",
+      "version": "",
+      "license": "",
+      "image": "images/dl-meshingaround-6.jpg",
+      "updated": "2026-12-15",
+      "hidden": false
     }
   ]
 }
