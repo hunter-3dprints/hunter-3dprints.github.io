@@ -75,6 +75,28 @@
       "hidden": false
     },
     {
+      "id": "alien-keychain",
+      "name": "Alien keychain",
+      "price": 1,
+      "category": "keychains",
+      "subcategory": "standard",
+      "description": "",
+      "images": [
+        "images/alien-keychain-mxomj8u20.jpg",
+        "images/alien-keychain-mxomj8u21.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
       "price": 5,
@@ -107,28 +129,6 @@
       "model_source": "original",
       "designer": "",
       "model_link": ""
-    },
-    {
-      "id": "alien-keychain",
-      "name": "Alien keychain",
-      "price": 1,
-      "category": "keychains",
-      "subcategory": "standard",
-      "description": "",
-      "images": [
-        "images/alien-keychain-mxomj8u20.jpg",
-        "images/alien-keychain-mxomj8u21.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "original",
-      "designer": "",
-      "model_link": "",
-      "in_stock": true,
-      "coming_soon": false,
-      "featured": false,
-      "hidden": false
     },
     {
       "id": "gearshifter",
