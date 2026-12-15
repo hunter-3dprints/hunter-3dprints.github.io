@@ -11,9 +11,57 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
 
-  function paragraphs(text) {
-    return String(text || "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
-      .map((p) => "<p>" + esc(p).replace(/\n/g, "<br>") + "</p>").join("");
+  // Light formatting for descriptions: ## headings, **bold**, *italic*, `code`,
+  // - bullet lists, 1. numbered lists and [links](https://...). Everything is escaped first.
+  function inline(t) {
+    return esc(t)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+        const u = safeUrl(url.replace(/&amp;/g, "&"));
+        return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>` : label;
+      });
+  }
+  function markdown(text) {
+    const out = [];
+    let para = [], list = null;
+    const flushPara = () => { if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>"); para = []; };
+    const flushList = () => { if (list) out.push(`<${list.tag}>` + list.items.map((i) => "<li>" + inline(i) + "</li>").join("") + `</${list.tag}>`); list = null; };
+    for (const raw of String(text || "").replace(/\r/g, "").split("\n")) {
+      const line = raw.trim();
+      let m;
+      if (!line) { flushPara(); flushList(); continue; }
+      if ((m = line.match(/^(#{1,4})\s+(.*)$/))) {
+        flushPara(); flushList();
+        const lvl = Math.min(m[1].length + 1, 4);
+        out.push(`<h${lvl}>${inline(m[2])}</h${lvl}>`);
+      } else if ((m = line.match(/^[-*•]\s+(.*)$/)) || (m = line.match(/^\d+[.)]\s+(.*)$/))) {
+        flushPara();
+        const tag = /^\d/.test(line) ? "ol" : "ul";
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+        list.items.push(m[1]);
+      } else if (list && /^\s{2,}/.test(raw)) {
+        list.items[list.items.length - 1] += " " + line;
+      } else {
+        flushList();
+        para.push(line);
+      }
+    }
+    flushPara(); flushList();
+    return out.join("");
+  }
+
+  // Plain-text start of the description for the cards (formatting marks removed)
+  function summary(text, max = 170) {
+    const plain = String(text || "")
+      .replace(/^#{1,4}\s+.*$/gm, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/[*`#]/g, "")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ").trim();
+    if (plain.length <= max) return plain;
+    return plain.slice(0, max).replace(/\s+\S*$/, "") + "…";
   }
 
   // Only normal web links (adds https:// if it was left off)
@@ -80,39 +128,86 @@
   }
 
   // ---------- Cards ----------
-  function card(d) {
+  const pageUrl = (d) => "downloads.html?d=" + encodeURIComponent(d.id || "");
+
+  function getButton(d) {
     const url = d.file ? d.file : safeUrl(d.url);
-    const meta = [
+    if (url && d.file) return `<a class="btn btn-primary" href="${esc(url)}" download>⬇ Download</a>`;
+    if (url) {
+      const site = siteName(url);
+      return `<a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener">Get it${site ? " on " + esc(site) : ""} ↗</a>`;
+    }
+    return "";
+  }
+
+  function metaLine(d) {
+    return [
       d.version ? "v" + String(d.version).replace(/^v/i, "") : "",
       d.file ? [fileType(d), niceSize(d.size)].filter(Boolean).join(" · ") : "",
       d.updated ? "Updated " + niceDate(d.updated) : "",
     ].filter(Boolean);
+  }
 
-    let button = "";
-    if (url && d.file) {
-      button = `<a class="btn btn-primary" href="${esc(url)}" download>⬇ Download</a>`;
-    } else if (url) {
-      const site = siteName(url);
-      button = `<a class="btn btn-primary" href="${esc(url)}" target="_blank" rel="noopener">Get it${site ? " on " + esc(site) : ""} ↗</a>`;
-    }
-
+  function card(d) {
+    const meta = metaLine(d);
+    const page = esc(pageUrl(d));
     return `
-      <article class="dl-card" id="${esc(anchor(d))}">
-        <div class="dl-img">${d.image
+      <article class="dl-card clickable" id="${esc(anchor(d))}" data-page="${page}">
+        <a class="dl-img" href="${page}" tabindex="-1" aria-hidden="true">${d.image
           ? `<img src="${esc(d.image)}" alt="" loading="lazy">`
-          : `<span class="dl-icon" aria-hidden="true">${iconFor(d)}</span>`}</div>
+          : `<span class="dl-icon">${iconFor(d)}</span>`}</a>
         <div class="dl-body">
           ${d.category ? `<p class="dl-cat">${esc(d.category)}</p>` : ""}
-          <h3>${esc(d.title || "Download")}</h3>
-          <div class="desc">${paragraphs(d.description)}</div>
+          <h3><a href="${page}">${esc(d.title || "Download")}</a></h3>
+          <p class="desc">${esc(summary(d.description))}</p>
           ${meta.length ? `<p class="dl-meta">${meta.map(esc).join(" · ")}</p>` : ""}
-          ${d.license ? `<p class="dl-meta">License: ${esc(d.license)}</p>` : ""}
           <div class="dl-actions">
-            ${button}
-            <button class="btn btn-outline dl-share" type="button" data-share="${esc(anchor(d))}">🔗 Copy link</button>
+            <a class="btn btn-outline" href="${page}">More info</a>
+            ${getButton(d)}
           </div>
         </div>
       </article>`;
+  }
+
+  // ---------- One download's own page (downloads.html?d=<id>) ----------
+  function renderPage(d) {
+    document.title = (d.title || "Download") + " · " + (store.name || "Downloads");
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc) desc.content = summary(d.description, 155);
+    $("dl-list-view").hidden = true;
+    $("dl-page").hidden = false;
+    $("dl-page").innerHTML = `
+      <a class="dl-back" href="downloads.html">← All downloads</a>
+      <div class="dl-page-grid">
+        <div class="dl-page-img">${d.image
+          ? `<a href="${esc(d.image)}" target="_blank" rel="noopener"><img src="${esc(d.image)}" alt="${esc(d.title || "")}"></a>`
+          : `<span class="dl-icon" aria-hidden="true">${iconFor(d)}</span>`}</div>
+        <div class="dl-page-info">
+          ${d.category ? `<p class="dl-cat">${esc(d.category)}</p>` : ""}
+          <h1>${esc(d.title || "Download")}</h1>
+          <ul class="dl-facts">
+            ${d.version ? `<li><span>Version</span>${esc(String(d.version).replace(/^v/i, ""))}</li>` : ""}
+            ${d.file ? `<li><span>File</span>${esc([fileType(d), niceSize(d.size)].filter(Boolean).join(" · "))}</li>` : ""}
+            ${d.updated ? `<li><span>Updated</span>${esc(niceDate(d.updated))}</li>` : ""}
+            ${d.license ? `<li><span>License</span>${esc(d.license)}</li>` : ""}
+            ${!d.file && safeUrl(d.url) ? `<li><span>Hosted on</span>${esc(siteName(safeUrl(d.url)))}</li>` : ""}
+          </ul>
+          <div class="dl-actions">
+            ${getButton(d)}
+            <button class="btn btn-outline dl-share" type="button" data-share>🔗 Copy link</button>
+          </div>
+        </div>
+      </div>
+      ${d.description ? `<div class="dl-text">${markdown(d.description)}</div>` : ""}
+      ${getButton(d) && String(d.description || "").length > 600 ? `<div class="dl-actions dl-bottom">${getButton(d)}</div>` : ""}`;
+    window.scrollTo(0, 0);
+  }
+
+  function renderNotFound() {
+    $("dl-list-view").hidden = true;
+    $("dl-page").hidden = false;
+    $("dl-page").innerHTML = `<a class="dl-back" href="downloads.html">← All downloads</a>
+      <p class="empty">That download isn't available anymore.</p>`;
   }
 
   function renderGrid() {
@@ -132,6 +227,8 @@
   function showFromHash() {
     const id = decodeURIComponent(location.hash.slice(1));
     if (!id.startsWith("dl-")) return;
+    const old = downloads.find((d) => anchor(d) === id);
+    if (old) { location.replace(pageUrl(old)); return; }
     let el = document.getElementById(id);
     if (!el && (filter !== "All" || $("dl-search").value)) {
       filter = "All";
@@ -156,10 +253,17 @@
     renderGrid();
   });
   $("dl-search").addEventListener("input", renderGrid);
-  $("dl-grid").addEventListener("click", async (e) => {
+  // The whole card opens the download's page (links and buttons inside keep working)
+  $("dl-grid").addEventListener("click", (e) => {
+    if (e.target.closest("a, button")) return;
+    if (getSelection().toString()) return;
+    const c = e.target.closest("[data-page]");
+    if (c) location.href = c.dataset.page;
+  });
+  $("dl-page").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-share]");
     if (!b) return;
-    const link = location.origin + location.pathname + "#" + b.dataset.share;
+    const link = location.href.split("#")[0];
     try {
       await navigator.clipboard.writeText(link);
       b.textContent = "✓ Link copied";
@@ -186,6 +290,12 @@
       if (downloads.length) {
         $("dl-count").textContent = downloads.length + (downloads.length === 1 ? " free download" : " free downloads") +
           ": models, plugins and setups.";
+      }
+      const wanted = new URLSearchParams(location.search).get("d");
+      if (wanted !== null) {
+        const d = downloads.find((x) => x.id === wanted);
+        if (d) renderPage(d); else renderNotFound();
+        return;
       }
       renderFilters();
       renderGrid();
