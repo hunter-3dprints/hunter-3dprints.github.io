@@ -19,7 +19,13 @@
     "logo": "images/logo.png",
     "icon": "images/logo-icon.png",
     "catalog_mode": true,
-    "catalog_show_prices": true
+    "catalog_show_prices": true,
+    "timelapse_crop": {
+      "x": 0.25,
+      "y": 0.0,
+      "w": 0.75,
+      "h": 1.0
+    }
   },
   "products": [
     {
@@ -99,7 +105,7 @@
     {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
-      "price": 5,
+      "price": 5.0,
       "category": "keychains",
       "description": "",
       "images": [
@@ -113,9 +119,7 @@
       "options_label": "Color",
       "options": [
         "red",
-        "black",
         "pink",
-        "blue",
         "white",
         "purple",
         "yellow"
@@ -133,7 +137,7 @@
     {
       "id": "gearshifter",
       "name": "gearshifter keychain",
-      "price": 3,
+      "price": 3.0,
       "category": "keychains",
       "subcategory": "interactive",
       "description": "",
@@ -144,8 +148,7 @@
       "options_label": "Color",
       "options": [
         "white",
-        "black",
-        "red"
+        "black"
       ],
       "buy_link": "",
       "model_source": "community",
@@ -159,7 +162,7 @@
     {
       "id": "turbo-keychain",
       "name": "Turbo keychain",
-      "price": 2,
+      "price": 2.0,
       "category": "keychains",
       "subcategory": "interactive",
       "description": "",
@@ -169,8 +172,8 @@
       ],
       "options_label": "Color",
       "options": [
-        "Black",
-        "white"
+        "white",
+        "black"
       ],
       "buy_link": "",
       "model_source": "original",
@@ -186,7 +189,7 @@
     {
       "title": "whistle keychain",
       "description": "",
-      "video": "videos/whistle-keychain-1.mp4",
+      "video": "videos/whistle-keychain-2.mp4",
       "youtube": "",
       "product": "whistle-keychain",
       "hidden": false
@@ -194,7 +197,7 @@
     {
       "title": "gearshift keychain",
       "description": "",
-      "video": "videos/gearshift-keychain-1.mp4",
+      "video": "videos/gearshift-keychain-2.mp4",
       "youtube": "",
       "product": "gearshifter",
       "hidden": false
@@ -202,7 +205,7 @@
     {
       "title": "foger vapecase timelapse",
       "description": "vape case i printed for a friend",
-      "video": "videos/foger-vape-case-timelapse-1.mp4",
+      "video": "videos/foger-vapecase-timelapse-1.mp4",
       "youtube": "",
       "product": "",
       "hidden": false
@@ -210,7 +213,7 @@
     {
       "title": "jeep cupholder timelapse",
       "description": "cup holder i printed for a family members jeep",
-      "video": "videos/new-timelapse-1.mp4",
+      "video": "videos/jeep-cupholder-timelapse-1.mp4",
       "youtube": "",
       "product": "",
       "hidden": false
@@ -218,23 +221,23 @@
     {
       "title": "lowpoly heart keychain",
       "description": "",
-      "video": "videos/lowpoly-heart-keychain-1.mp4",
+      "video": "videos/lowpoly-heart-keychain-2.mp4",
       "youtube": "",
-      "product": "",
+      "product": "lowpoly-heart-keychain",
       "hidden": false
     },
     {
       "title": "tablifter keychain",
       "description": "",
-      "video": "videos/tablifter-keychain-1.mp4",
+      "video": "videos/tablifter-keychain-2.mp4",
       "youtube": "",
-      "product": "",
+      "product": "can-tab-lifter",
       "hidden": false
     },
     {
       "title": "Alien keychain timelapse",
       "description": "",
-      "video": "videos/alien-keychain-timelapse-1.mp4",
+      "video": "videos/alien-keychain-timelapse-2.mp4",
       "youtube": "",
       "product": "alien-keychain",
       "hidden": false

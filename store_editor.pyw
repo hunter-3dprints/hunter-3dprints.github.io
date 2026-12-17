@@ -624,6 +624,71 @@ def youtube_id(url):
     return m.group(1) if m else ""
 
 
+# ----- Lists grouped by category (Items, Timelapses, Downloads) -----
+def fill_grouped(tree, rows, closed, empty_names=("(no category)",)):
+    """Fills a Treeview with rows grouped under folder rows.
+    rows: (iid, group path tuple, text, values). Groups keep the order they first appear in,
+    with the unnamed group last. A blank sub-group puts the row straight under its parent group.
+    With only one group, the list stays flat. `closed` = set of group iids the user folded up."""
+    tree.delete(*tree.get_children())
+    tree.tag_configure("group", font=("Segoe UI", 9, "bold"), foreground="#5b554d", background="#f1ede7")
+    tops = []
+    for _, path, _, _ in rows:
+        if path[0] not in tops:
+            tops.append(path[0])
+    if len(tops) <= 1 and not any(len(pt) > 1 and pt[1] for _, pt, _, _ in rows):
+        for iid, _, text, values in rows:
+            tree.insert("", "end", iid=iid, text=text, values=values)
+        return
+    tops.sort(key=lambda g: g == "")              # unnamed group last, others keep their order
+    count = {}
+    for _, path, _, _ in rows:
+        for k in range(1, len(path) + 1):
+            if path[k - 1] or k == 1:
+                count[path[:k]] = count.get(path[:k], 0) + 1
+    gid = lambda path: "g:" + "\x1f".join(path)
+    blank = ["" for _ in tree["columns"]]
+    for top in tops:
+        name = top or empty_names[0]
+        tree.insert("", "end", iid=gid((top,)), text=f"{name}  ({count[(top,)]})", values=blank,
+                    open=gid((top,)) not in closed, tags=("group",))
+    for iid, path, text, values in rows:
+        parent = gid(path[:1])
+        if len(path) > 1 and path[1]:
+            sub = gid(path[:2])
+            if not tree.exists(sub):
+                tree.insert(parent, "end", iid=sub, text=f"{path[1]}  ({count[path[:2]]})", values=blank,
+                            open=sub not in closed, tags=("group",))
+            parent = sub
+        tree.insert(parent, "end", iid=iid, text=text, values=values)
+
+
+def track_folding(tree, closed):
+    """Remembers which groups were folded up, so they stay that way when the list refreshes."""
+    def on(ev, opened):
+        iid = tree.focus()
+        if iid.startswith("g:"):
+            (closed.discard if opened else closed.add)(iid)
+    tree.bind("<<TreeviewOpen>>", lambda e: on(e, True), add="+")
+    tree.bind("<<TreeviewClose>>", lambda e: on(e, False), add="+")
+
+
+def picked_row(tree):
+    """The selected list row's number, or None (nothing, or a group row was clicked)."""
+    sel = tree.selection()
+    return int(sel[0]) if sel and sel[0].isdigit() else None
+
+
+def group_neighbor(items, i, d, key):
+    """Index of the next item up (d=-1) or down (d=1) in the same group as items[i], or None."""
+    j = i + d
+    while 0 <= j < len(items):
+        if key(items[j]) == key(items[i]):
+            return j
+        j += d
+    return None
+
+
 # ----- Cropping timelapse videos (keeps people walking past the printer out of the video) -----
 # Starting box before one has been saved: cuts off the left quarter of the camera picture
 DEFAULT_TIMELAPSE_CROP = {"x": 0.25, "y": 0.0, "w": 0.75, "h": 1.0}
@@ -856,10 +921,12 @@ class TimelapseMixin:
         self.tl_tree = ttk.Treeview(left, columns=("src",), show="tree headings", selectmode="browse", height=14)
         self.tl_tree.heading("#0", text="Timelapse")
         self.tl_tree.heading("src", text="Source")
-        self.tl_tree.column("#0", width=150)
+        self.tl_tree.column("#0", width=200)
         self.tl_tree.column("src", width=62)
         self.tl_tree.pack(fill="y", expand=True)
         self.tl_tree.bind("<<TreeviewSelect>>", self.on_tl_select)
+        self.tl_closed = set()
+        track_folding(self.tl_tree, self.tl_closed)
         b = ttk.Frame(left)
         b.pack(fill="x", pady=(8, 0))
         ttk.Button(b, text="➕ New", command=self.tl_add).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
@@ -926,11 +993,20 @@ class TimelapseMixin:
             return "YouTube"
         return "Video" if t.get("video") else "(none)"
 
+    def tl_group(self, t):
+        """Grouped by the category of the item it's linked to."""
+        p = next((p for p in self.data["products"] if t.get("product") and p.get("id") == t["product"]), None)
+        if not p:
+            return ("",)
+        return ((p.get("category") or "").strip() or "Other items",)
+
     def tl_refresh(self):
-        self.tl_tree.delete(*self.tl_tree.get_children())
+        rows = []
         for i, t in enumerate(self.data["timelapses"]):
             title = (t.get("title") or "(no title)") + ("  (hidden)" if t.get("hidden") else "")
-            self.tl_tree.insert("", "end", iid=str(i), text=title, values=(self.tl_source(t),))
+            rows.append((str(i), self.tl_group(t), title, (self.tl_source(t),)))
+        fill_grouped(self.tl_tree, rows, self.tl_closed, empty_names=("Not linked to an item",))
+        self.tl_groups = [self.tl_group(t) for t in self.data["timelapses"]]
 
     def tl_item_names(self):
         return [NO_ITEM] + [p.get("name") or "(no name)" for p in self.data["products"]]
@@ -944,9 +1020,9 @@ class TimelapseMixin:
             self.tl_empty.pack(side="left", pady=40)
 
     def on_tl_select(self, _e=None):
-        sel = self.tl_tree.selection()
-        if sel and int(sel[0]) != self.tl_current:
-            self.tl_load(int(sel[0]))
+        i = picked_row(self.tl_tree)
+        if i is not None and i != self.tl_current:
+            self.tl_load(i)
 
     def tl_select(self, i):
         self.tl_tree.selection_set(str(i))
@@ -994,9 +1070,14 @@ class TimelapseMixin:
             t["product"] = self.data["products"][idx]["id"]
         else:
             t["product"] = ""
-        self.tl_tree.item(str(self.tl_current),
-                          text=(t["title"] or "(no title)") + ("  (hidden)" if t["hidden"] else ""),
-                          values=(self.tl_source(t),))
+        if getattr(self, "tl_groups", None) != [self.tl_group(x) for x in self.data["timelapses"]]:
+            self.tl_refresh()                    # linked to an item in another category: regroup
+            self.tl_tree.selection_set(str(self.tl_current))
+            self.tl_tree.see(str(self.tl_current))
+        else:
+            self.tl_tree.item(str(self.tl_current),
+                              text=(t["title"] or "(no title)") + ("  (hidden)" if t["hidden"] else ""),
+                              values=(self.tl_source(t),))
         self.mark_dirty()
 
     def on_tl_desc(self, _e=None):
@@ -1035,11 +1116,12 @@ class TimelapseMixin:
     def tl_move(self, d):
         i = self.tl_current
         items = self.data["timelapses"]
-        if i is None or not 0 <= i + d < len(items):
+        j = None if i is None else group_neighbor(items, i, d, self.tl_group)
+        if j is None:
             return
-        items[i], items[i + d] = items[i + d], items[i]
+        items[i], items[j] = items[j], items[i]
         self.tl_refresh()
-        self.tl_select(i + d)
+        self.tl_select(j)
         self.mark_dirty()
 
     def tl_forget_file(self, path):
@@ -1228,10 +1310,12 @@ class DownloadsMixin:
         self.dl_tree = ttk.Treeview(left, columns=("kind",), show="tree headings", selectmode="browse", height=14)
         self.dl_tree.heading("#0", text="Download")
         self.dl_tree.heading("kind", text="Type")
-        self.dl_tree.column("#0", width=160)
+        self.dl_tree.column("#0", width=200)
         self.dl_tree.column("kind", width=56)
         self.dl_tree.pack(fill="y", expand=True)
         self.dl_tree.bind("<<TreeviewSelect>>", self.on_dl_select)
+        self.dl_closed = set()
+        track_folding(self.dl_tree, self.dl_closed)
         b = ttk.Frame(left)
         b.pack(fill="x", pady=(8, 0))
         ttk.Button(b, text="➕ New", command=self.dl_add).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
@@ -1333,10 +1417,24 @@ class DownloadsMixin:
     def dl_label(self, d):
         return (d.get("title") or "(no title)") + ("  (hidden)" if d.get("hidden") else "")
 
+    @staticmethod
+    def dl_group(d):
+        return ((d.get("category") or "").strip(),)
+
     def dl_refresh(self):
-        self.dl_tree.delete(*self.dl_tree.get_children())
-        for i, d in enumerate(self.data["downloads"]):
-            self.dl_tree.insert("", "end", iid=str(i), text=self.dl_label(d), values=(self.dl_kind(d),))
+        rows = [(str(i), self.dl_group(d), self.dl_label(d), (self.dl_kind(d),))
+                for i, d in enumerate(self.data["downloads"])]
+        fill_grouped(self.dl_tree, rows, self.dl_closed)
+        self.dl_groups = [self.dl_group(d) for d in self.data["downloads"]]
+
+    def dl_update_row(self):
+        d = self.data["downloads"][self.dl_current]
+        if getattr(self, "dl_groups", None) != [self.dl_group(x) for x in self.data["downloads"]]:
+            self.dl_refresh()                    # category changed: move it to its new group
+            self.dl_tree.selection_set(str(self.dl_current))
+            self.dl_tree.see(str(self.dl_current))
+        else:
+            self.dl_tree.item(str(self.dl_current), values=(self.dl_kind(d),), text=self.dl_label(d))
 
     def dl_fill_categories(self):
         used = [d.get("category") for d in self.data["downloads"] if d.get("category")]
@@ -1351,9 +1449,9 @@ class DownloadsMixin:
             self.dl_empty.pack(side="left", pady=40)
 
     def on_dl_select(self, _e=None):
-        sel = self.dl_tree.selection()
-        if sel and int(sel[0]) != self.dl_current:
-            self.dl_load(int(sel[0]))
+        i = picked_row(self.dl_tree)
+        if i is not None and i != self.dl_current:
+            self.dl_load(i)
 
     def dl_select(self, i):
         self.dl_tree.selection_set(str(i))
@@ -1402,7 +1500,7 @@ class DownloadsMixin:
         d["url"] = new_url
         d["license"] = self.dv_license.get().strip()
         d["hidden"] = self.dv_hidden.get()
-        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.dl_update_row()
         self.mark_dirty()
 
     def on_dl_desc(self, _e=None):
@@ -1441,11 +1539,12 @@ class DownloadsMixin:
     def dl_move(self, step):
         i = self.dl_current
         items = self.data["downloads"]
-        if i is None or not 0 <= i + step < len(items):
+        j = None if i is None else group_neighbor(items, i, step, self.dl_group)
+        if j is None:
             return
-        items[i], items[i + step] = items[i + step], items[i]
+        items[i], items[j] = items[j], items[i]
         self.dl_refresh()
-        self.dl_select(i + step)
+        self.dl_select(j)
         self.mark_dirty()
 
     def dl_forget_file(self, path):
@@ -1501,7 +1600,7 @@ class DownloadsMixin:
         if not d.get("title") or d["title"] == "New download":
             self.dv_title.set(base.replace("-", " ").replace("_", " "))
         self.dl_show_file()
-        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.dl_update_row()
         self.mark_dirty()
 
     def dl_remove_file(self):
@@ -1511,7 +1610,7 @@ class DownloadsMixin:
         old, d["file"], d["size"] = d.get("file"), "", 0
         self.dl_forget_file(old)
         self.dl_show_file()
-        self.dl_tree.item(str(self.dl_current), text=self.dl_label(d), values=(self.dl_kind(d),))
+        self.dl_update_row()
         self.mark_dirty()
 
     def dl_choose_image(self):
@@ -2374,7 +2473,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         self.tree.heading("#0", text="Name")
         self.tree.heading("price", text="Price")
         self.tree.heading("status", text="Status")
-        self.tree.column("#0", width=190)
+        self.tree.column("#0", width=210)
         self.tree.column("price", width=70, anchor="e")
         self.tree.column("status", width=80)
         sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.tree.yview)
@@ -2382,6 +2481,8 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self.on_tree_select)
+        self.items_closed = set()
+        track_folding(self.tree, self.items_closed)
 
         btns = ttk.Frame(left)
         btns.pack(fill="x")
@@ -2753,16 +2854,21 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             return "★ featured" if p.get("featured") else "shown"
         return "★ featured" if p.get("featured") else "for sale"
 
+    @staticmethod
+    def item_group(p):
+        return ((p.get("category") or "").strip(), (p.get("subcategory") or "").strip())
+
     def refresh_list(self):
-        self.tree.delete(*self.tree.get_children())
         sym = self.data["store"].get("currency_symbol", "$")
+        rows = []
         for i, p in enumerate(self.data["products"]):
             try:
                 price = f"{sym}{float(p.get('price') or 0):.2f}"
             except (TypeError, ValueError):
                 price = "?"
-            self.tree.insert("", "end", iid=str(i), text=p.get("name") or "(no name)",
-                             values=(price, self.status_text(p)))
+            rows.append((str(i), self.item_group(p), p.get("name") or "(no name)", (price, self.status_text(p))))
+        fill_grouped(self.tree, rows, self.items_closed)
+        self.items_groups = [self.item_group(p) for p in self.data["products"]]
         cats = sorted({p.get("category") for p in self.data["products"] if p.get("category")})
         self.cat_box["values"] = cats
         self.currency_lbl.config(text=sym)
@@ -2783,12 +2889,17 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             price = f"{sym}{float(p.get('price') or 0):.2f}"
         except (TypeError, ValueError):
             price = "?"
+        if getattr(self, "items_groups", None) != [self.item_group(x) for x in self.data["products"]]:
+            self.refresh_list()                  # category changed: move it to its new group
+            self.tree.selection_set(str(i))
+            self.tree.see(str(i))
+            return
         self.tree.item(str(i), text=p.get("name") or "(no name)", values=(price, self.status_text(p)))
 
     def on_tree_select(self, _e=None):
-        sel = self.tree.selection()
-        if sel and int(sel[0]) != self.current:
-            self.load_form(int(sel[0]))
+        i = picked_row(self.tree)
+        if i is not None and i != self.current:
+            self.load_form(i)
 
     def select(self, i):
         self.tree.selection_set(str(i))
@@ -2932,9 +3043,9 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         i = self.current
         if i is None:
             return
-        j = i + d
         items = self.data["products"]
-        if 0 <= j < len(items):
+        j = group_neighbor(items, i, d, self.item_group)     # moves within its own category
+        if j is not None:
             items[i], items[j] = items[j], items[i]
             self.refresh_list()
             self.select(j)
