@@ -183,6 +183,35 @@
       "coming_soon": false,
       "featured": false,
       "hidden": false
+    },
+    {
+      "id": "atom-fidget-spinner",
+      "name": "Atom fidget spinner",
+      "price": 2,
+      "category": "Toys",
+      "subcategory": "Fidget spinner",
+      "description": "Atom fidget spinner",
+      "images": [
+        "images/atom-fidget-spinner-mxqhuhmi0.jpg",
+        "images/atom-fidget-spinner-mxqhuhmi1.jpg",
+        "images/atom-fidget-spinner-mxqhuhmi2.jpg",
+        "images/atom-fidget-spinner-mxqhuhmi3.jpg"
+      ],
+      "options_label": "Color",
+      "options": [
+        "Green",
+        "yellow",
+        "black",
+        "pink"
+      ],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
     }
   ],
   "timelapses": [
