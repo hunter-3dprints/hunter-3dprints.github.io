@@ -83,7 +83,7 @@
     {
       "id": "alien-keychain",
       "name": "Alien keychain",
-      "price": 1,
+      "price": 2.0,
       "category": "keychains",
       "subcategory": "standard",
       "description": "",
