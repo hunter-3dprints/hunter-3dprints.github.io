@@ -46,7 +46,7 @@
       "model_link": "",
       "in_stock": true,
       "coming_soon": false,
-      "featured": false,
+      "featured": true,
       "hidden": false
     },
     {
