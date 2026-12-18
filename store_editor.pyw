@@ -2560,7 +2560,7 @@ def site_url():
 
 
 def item_link(site, p):
-    return (site + "#item-" + urllib.parse.quote(str(p.get("id", "")))) if site else ""
+    return (site + "index.html#item-" + urllib.parse.quote(str(p.get("id", "")))) if site else ""
 
 
 def fb_caption(store, p, link):
