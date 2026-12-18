@@ -14,6 +14,8 @@ let chats = [], loaded = false, messages = [];
 let view = "list";                     // "list", "new" or a conversation id
 let stopList = null, stopMsgs = null;
 let chatOn = false;
+let ask = null;                        // { subject, url, name } while asking about an item
+let resumeAsk = false;                 // came back from signing in to ask about an item
 let el = {};
 
 function timeText(d) {
@@ -56,7 +58,10 @@ function build() {
     input: wrap.querySelector(".chat-form textarea"), err: wrap.querySelector(".chat-error"),
   };
   el.body.addEventListener("click", (e) => {
-    if (e.target.closest(".chat-signin a")) sessionStorage.setItem("chat-return", location.pathname + location.search);
+    if (e.target.closest(".chat-signin a")) {
+      sessionStorage.setItem("chat-return", location.pathname + location.search);
+      if (ask) sessionStorage.setItem("chat-ask", JSON.stringify(ask));   // pick the question up again after signing in
+    }
     const row = e.target.closest("[data-chat]");
     if (row) go(row.dataset.chat);
   });
@@ -86,6 +91,7 @@ function open(where) {
 }
 
 function close() {
+  ask = null;
   el.panel.hidden = true;
   document.body.classList.remove("chat-open");
   if (location.hash.startsWith("#chat")) history.replaceState(null, "", location.pathname + location.search);
@@ -105,7 +111,7 @@ function go(where) {
   render();
   if (!el.panel.hidden && user) {
     setTimeout(() => {
-      const f = view === "new" ? el.body.querySelector(".chat-compose input") : view !== "list" ? el.input : null;
+      const f = view === "new" ? el.body.querySelector(ask ? ".chat-compose textarea" : ".chat-compose input") : view !== "list" ? el.input : null;
       if (f && matchMedia("(pointer: fine)").matches) f.focus();
     }, 50);
   }
@@ -165,7 +171,8 @@ function render() {
     if (!el.body.querySelector(".chat-compose")) {
       el.body.innerHTML = hello + `
         <form class="chat-compose">
-          <label><span>Subject</span><input maxlength="120" placeholder="e.g. Custom dragon in purple"></label>
+          ${ask ? `<p class="chat-about">About: <a href="${esc(ask.url)}">${esc(ask.name)}</a></p>` : ""}
+          <label><span>Subject</span><input maxlength="120" placeholder="e.g. Custom dragon in purple" value="${ask ? esc(ask.subject) : ""}"></label>
           <label><span>Message</span><textarea rows="4" maxlength="2000" placeholder="Write a message…" required></textarea></label>
           <button type="submit" class="btn btn-primary">Send</button>
         </form>`;
@@ -227,12 +234,14 @@ async function startNew() {
   const text = textBox.value.trim();
   if (!text) return textBox.focus();
   const subject = subjectBox.value.trim() || text.split("\n")[0].slice(0, 60);
+  const body = ask ? text + "\n\nItem: " + ask.url : text;    // so the owner can see which item it's about
   const button = form.querySelector("button");
   button.disabled = true;
   showError("");
   try {
-    const id = await backend.startChat(user.uid, "customer", text, { ...myInfo(), subject });
-    emailOwner({ id, subject }, text, true);
+    const id = await backend.startChat(user.uid, "customer", body, { ...myInfo(), subject });
+    ask = null;
+    emailOwner({ id, subject }, body, true);
     go(id);
   } catch (e) {
     button.disabled = false;
@@ -290,7 +299,9 @@ function watch(u) {
   if (u) {
     stopList = backend.watchMyChats(u.uid, (list) => {
       chats = list;
+      const first = !loaded;
       loaded = true;
+      if (first && resumeAsk) { resumeAsk = false; askAbout(ask); return; }
       render();
       markRead();
     }, (e) => { loaded = true; showError(backend.friendlyError(e)); render(); });
@@ -299,6 +310,19 @@ function watch(u) {
   render();
   fromHash();
 }
+
+// "Ask about this item" on the shop page: opens the conversation about that item,
+// or a new message with the subject filled in. item = { name, url }
+function askAbout(item) {
+  if (!el.panel || !item) return false;
+  ask = { name: item.name, url: item.url, subject: item.subject || "Question about: " + item.name };
+  if (view === "new") el.body.innerHTML = "";   // rebuild the form with this subject
+  const old = user && chats.find((c) => c.subject === ask.subject);
+  open(!user ? "list" : old ? old.id : "new");
+  if (old) ask = null;
+  return true;
+}
+window.shopChat = { askAbout };
 
 // #chat opens the inbox, #chat-new a new message, #chat-<id> one conversation
 function fromHash() {
@@ -323,6 +347,14 @@ async function start() {
     if (el.fab) el.fab.hidden = true;
     return;
   }
+  try {                                       // back from signing in to ask about an item
+    const saved = JSON.parse(sessionStorage.getItem("chat-ask") || "null");
+    if (saved && location.hash === "#chat") {     // (not on the sign-in page itself)
+      sessionStorage.removeItem("chat-ask");
+      ask = saved;
+      resumeAsk = true;
+    }
+  } catch { /* ignore */ }
   backend.onUser(watch);
   window.addEventListener("hashchange", fromHash);
   document.addEventListener("visibilitychange", markRead);

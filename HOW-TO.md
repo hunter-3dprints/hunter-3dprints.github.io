@@ -84,7 +84,7 @@ Use **▲ Move up / ▼ Move down** to change the order items appear in the shop
 To turn the shop into a catalog, go to **Store settings → Selling**, tick **Catalog only**, and click Publish.
 
 - Items still show their photos, description, **price** (untick **Show prices** to hide them) and **colors/choices**, which are listed as text, e.g. "Color: red, black, blue".
-- The cart, Buy/PayPal buttons and "order by email" links are hidden. Each item gets an **✉ Ask about this item** button that emails you (it needs your contact email).
+- The cart, Buy/PayPal buttons and "order by email" links are hidden. Each item gets an **Ask about this item** button. With the chat on, it's **💬 Ask about this item**: it opens the chat with a new message titled "Question about: (item name)", and a link to the item is added to the message so you can see which one they mean. Asking about the same item again reopens that conversation. Signed-out visitors are asked to sign in first and then come back to the question. With the chat off, it's **✉ Ask about this item** and emails you instead (it needs your contact email).
 - The menu says **Catalog** instead of Shop.
 - If customer accounts are set up, people can still **sign in or make an account** (the **Sign in** link in the menu), so they can message you. Their account page shows their messages and name; the orders and shipping address are hidden.
 - Coming soon / Sold out badges still show.

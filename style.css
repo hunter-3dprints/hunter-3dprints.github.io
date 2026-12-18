@@ -339,6 +339,8 @@ a { color: inherit; }
              font-size: 1.5rem; line-height: 1; padding: 0 0 3px; flex: none; }
 .chat-center { text-align: center; color: var(--muted); margin: 8px 0; }
 .chat-new { align-self: stretch; }
+.chat-about { margin: 0; font-size: .88rem; color: var(--muted); }
+.chat-about a { color: var(--accent); font-weight: 600; }
 .chat-compose { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .chat-compose label span { display: block; font-size: .82rem; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
 .chat-compose input, .chat-compose textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px;

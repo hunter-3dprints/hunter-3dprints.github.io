@@ -188,6 +188,9 @@
       "&body=" + encodeURIComponent(body);
   }
 
+  // The chat (chat.js) is on, so questions about an item can go there
+  const chatAsk = () => !!(store.chat_enabled && store.accounts_enabled && store.firebase && store.firebase.apiKey);
+
   function updateBuyButton() {
     const p = current;
     const btn = $("m-buy");
@@ -199,9 +202,13 @@
     alt.hidden = true;
 
     if (catalog()) {
-      // Catalog: no buying, just a way to ask about the item
-      btn.hidden = !store.contact_email;
-      if (store.contact_email) {
+      // Catalog: no buying, just a way to ask about the item (in the chat when it's on, else by email)
+      btn.hidden = !(chatAsk() || store.contact_email);
+      if (chatAsk()) {
+        btn.textContent = "💬 Ask about this item";
+        btn.href = "#chat";
+        btn.target = "_self";
+      } else if (store.contact_email) {
         btn.textContent = "✉ Ask about this item";
         btn.href = "mailto:" + store.contact_email + "?subject=" + encodeURIComponent("Question about: " + p.name);
         btn.target = "_self";
@@ -553,6 +560,16 @@
     renderCart();
   });
   $("m-buy").addEventListener("click", (e) => {
+    if (catalog() && chatAsk() && current) {
+      e.preventDefault();
+      const p = current;
+      const url = location.origin + location.pathname + "#item-" + encodeURIComponent(p.id || products.indexOf(p));
+      closeProduct();                          // the chat can't show on top of the item window
+      if (!window.shopChat || !window.shopChat.askAbout({ name: p.name, url })) {
+        if (store.contact_email) location.href = "mailto:" + store.contact_email + "?subject=" + encodeURIComponent("Question about: " + p.name);
+      }
+      return;
+    }
     if (!ordersOn) return;
     e.preventDefault();
     if (current && buyable(current)) addToCart();
