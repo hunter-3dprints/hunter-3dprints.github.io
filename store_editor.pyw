@@ -6,6 +6,7 @@ Everything is saved to products.json and the images/ folder next to this file.
 """
 
 import json
+import mimetypes
 import os
 import queue
 import re
@@ -2448,7 +2449,512 @@ class ChangesMixin:
         self.tabs.tab(self.changes_tab, text=f"  Unpublished ({total})  " if total else "  Unpublished  ")
 
 
-class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.Tk):
+# ===================== Facebook Page posts =====================
+# The Page key is kept on this computer only (in your Windows user folder), never on the website.
+GRAPH_URL = os.environ.get("STORE_EDITOR_GRAPH_URL", "https://graph.facebook.com").rstrip("/")
+FB_FILE = os.path.join(os.path.dirname(SESSION_FILE), "facebook.json")
+FB_APPS_URL = "https://developers.facebook.com/apps/"
+FB_EXPLORER_URL = "https://developers.facebook.com/tools/explorer/"
+
+
+def fb_load():
+    try:
+        with open(FB_FILE, encoding="utf-8") as f:
+            cfg = json.load(f)
+            return cfg if isinstance(cfg, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def fb_save(cfg):
+    os.makedirs(os.path.dirname(FB_FILE), exist_ok=True)
+    tmp = FB_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=1)
+    os.replace(tmp, FB_FILE)
+
+
+def fb_error_text(err, code=None):
+    c = err.get("code")
+    msg = err.get("message") or (f"HTTP {code}" if code else "unknown error")
+    if c == 190:
+        return ("Facebook says the key isn't valid any more (it may have expired or been removed). "
+                "Make a fresh token in the Graph API Explorer and connect again (Store settings → Facebook).\n\n(" + msg + ")")
+    if c in (10, 200) or (isinstance(c, int) and 200 <= c < 300):
+        return ("Facebook didn't allow this. When you make the key, tick pages_manage_posts, pages_read_engagement "
+                "and pages_show_list, and allow your Page when Facebook asks.\n\n(" + msg + ")")
+    if c == 101 or "client secret" in msg.lower() or "client_secret" in msg or "app secret" in msg.lower():
+        return "The App ID or App secret doesn't look right. Copy them again from App settings → Basic.\n\n(" + msg + ")"
+    return "Facebook said: " + msg
+
+
+def graph(method, path, params=None, files=None):
+    """Calls the Facebook Graph API. files = {"source": local path} sends a photo."""
+    url = GRAPH_URL + "/" + path.lstrip("/")
+    params = {k: str(v) for k, v in (params or {}).items() if v is not None}
+    headers, data = {}, None
+    if method == "GET":
+        url += "?" + urllib.parse.urlencode(params)
+    elif files:
+        boundary = "----StoreEditor" + str(int(time.time() * 1000))
+        parts = []
+        for k, v in params.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n'.encode()
+                         + v.encode("utf-8") + b"\r\n")
+        for k, path_ in files.items():
+            mime = mimetypes.guess_type(path_)[0] or "application/octet-stream"
+            with open(path_, "rb") as fh:
+                body = fh.read()
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; '
+                         f'filename="{os.path.basename(path_)}"\r\nContent-Type: {mime}\r\n\r\n'.encode()
+                         + body + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        data = b"".join(parts)
+        headers["Content-Type"] = "multipart/form-data; boundary=" + boundary
+    else:
+        data = urllib.parse.urlencode(params).encode()
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read()).get("error") or {}
+        except Exception:
+            err = {}
+        raise CloudError(fb_error_text(err, e.code))
+    except urllib.error.URLError:
+        raise CloudError("Couldn't reach Facebook. Check your internet connection and try again.")
+
+
+def fb_pages(app_id, app_secret, user_token):
+    """Swaps the short-lived token from the Graph API Explorer for Page keys that don't expire."""
+    r = graph("GET", "oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": app_id.strip(),
+                                            "client_secret": app_secret.strip(),
+                                            "fb_exchange_token": user_token.strip()})
+    long_token = r.get("access_token")
+    if not long_token:
+        raise CloudError("Facebook didn't send back a key. Make a new token in the Graph API Explorer and try again.")
+    r = graph("GET", "me/accounts", {"fields": "id,name,access_token", "limit": 100, "access_token": long_token})
+    return [p for p in r.get("data", []) if p.get("access_token")]
+
+
+def parse_when(s):
+    try:
+        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.astimezone()
+    except ValueError:
+        return None
+
+
+def site_url():
+    ok, url = git("remote", "get-url", "origin")
+    m = re.search(r"github\.com[/:]([^/]+)/([^/]+?)(?:\.git)?$", url.strip()) if ok else None
+    if not m:
+        return ""
+    user, repo = m.group(1), m.group(2)
+    if repo.lower() == f"{user.lower()}.github.io":
+        return f"https://{user.lower()}.github.io/"
+    return f"https://{user.lower()}.github.io/{repo}/"
+
+
+def item_link(site, p):
+    return (site + "#item-" + urllib.parse.quote(str(p.get("id", "")))) if site else ""
+
+
+def fb_caption(store, p, link):
+    lines = [f"✨ New in the shop: {p.get('name', '').strip()}"]
+    show_price = not store.get("catalog_mode") or store.get("catalog_show_prices", True) is not False
+    try:
+        price = float(p.get("price") or 0)
+    except (TypeError, ValueError):
+        price = 0
+    if show_price and price > 0:
+        lines.append(f"{store.get('currency_symbol', '$')}{price:.2f}")
+    desc = re.sub(r"\s+", " ", str(p.get("description") or "")).strip()
+    if len(desc) > 300:
+        desc = desc[:300].rsplit(" ", 1)[0].rstrip(",.;:") + "…"
+    text = "\n".join(lines)
+    if desc:
+        text += "\n\n" + desc
+    if link:
+        text += "\n\nSee it here 👉 " + link
+    return text
+
+
+def fb_candidates(products, cfg, everything=False):
+    """Items that can be posted. Normally only the ones not posted (or skipped) yet."""
+    done = cfg.get("posted", {})
+    out = []
+    for p in products:
+        if not p.get("id") or p.get("hidden") or p.get("coming_soon"):
+            continue
+        if everything or p["id"] not in done:
+            out.append(p)
+    return out
+
+
+def fb_post(cfg, p, message):
+    """Posts one item to the Page: its first photo with the text, or just the text. Returns the post id."""
+    page, key = cfg["page_id"], cfg["token"]
+    img = (p.get("images") or [""])[0]
+    path = os.path.join(SITE_DIR, img) if img and not img.startswith("http") else ""
+    if img.startswith("http"):
+        r = graph("POST", f"{page}/photos", {"url": img, "message": message, "access_token": key})
+    elif path and os.path.isfile(path):
+        r = graph("POST", f"{page}/photos", {"message": message, "access_token": key}, files={"source": path})
+    else:
+        r = graph("POST", f"{page}/feed", {"message": message, "access_token": key})
+    return r.get("post_id") or r.get("id") or ""
+
+
+class FacebookConnectDialog(tk.Toplevel):
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("Connect your Facebook Page")
+        self.transient(app)
+        self.minsize(560, 400)
+        f = ttk.Frame(self, padding=16)
+        f.pack(fill="both", expand=True)
+        f.columnconfigure(1, weight=1)
+        ttk.Label(f, text="Connect your Facebook Page", style="Title.TLabel").grid(row=0, column=0, columnspan=3, sticky="w")
+        steps = (
+            "One-time setup, about 15 minutes. Full steps are in HOW-TO.md → \"Facebook posts\".\n\n"
+            "1. On Meta for Developers, make an app (use case: \"Manage everything on your Page\"). "
+            "Copy its App ID and App secret from App settings → Basic.\n"
+            "2. In the Graph API Explorer pick that app, add the permissions pages_manage_posts, "
+            "pages_read_engagement and pages_show_list, click Generate Access Token, allow your Page, "
+            "and copy the token.\n"
+            "3. Paste all three below and click Connect. The App secret is only used once and isn't saved.")
+        ttk.Label(f, text=steps, wraplength=620, justify="left").grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 8))
+        links = ttk.Frame(f)
+        links.grid(row=2, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        ttk.Button(links, text="Open Meta for Developers", command=lambda: webbrowser.open(FB_APPS_URL)).pack(side="left")
+        ttk.Button(links, text="Open Graph API Explorer", command=lambda: webbrowser.open(FB_EXPLORER_URL)).pack(side="left", padx=6)
+        self.v_app = tk.StringVar()
+        self.v_secret = tk.StringVar()
+        self.v_token = tk.StringVar()
+        for r, (text, var, hide) in enumerate((("App ID", self.v_app, False), ("App secret", self.v_secret, True),
+                                               ("Access token", self.v_token, True)), start=3):
+            ttk.Label(f, text=text).grid(row=r, column=0, sticky="w", pady=4, padx=(0, 10))
+            ttk.Entry(f, textvariable=var, show="•" if hide else "").grid(row=r, column=1, columnspan=2, sticky="ew", pady=4)
+        self.msg = ttk.Label(f, text="", style="Muted.TLabel", wraplength=620, justify="left")
+        self.msg.grid(row=6, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        bb = ttk.Frame(f)
+        bb.grid(row=7, column=0, columnspan=3, sticky="e", pady=(12, 0))
+        self.ok_btn = ttk.Button(bb, text="Connect", style="Big.TButton", command=self.connect)
+        self.ok_btn.pack(side="left")
+        ttk.Button(bb, text="Cancel", command=self.destroy).pack(side="left", padx=(6, 0))
+        self.grab_set()
+
+    def connect(self):
+        app_id, secret, token = self.v_app.get().strip(), self.v_secret.get().strip(), self.v_token.get().strip()
+        if not (app_id and secret and token):
+            self.msg.config(text="Fill in all three boxes.")
+            return
+        self.msg.config(text="Connecting…")
+        self.ok_btn.config(state="disabled")
+        self.config(cursor="watch")
+        self.update_idletasks()
+        try:
+            pages = fb_pages(app_id, secret, token)
+        except CloudError as e:
+            self.msg.config(text="✗ " + str(e))
+            return
+        finally:
+            self.ok_btn.config(state="normal")
+            self.config(cursor="")
+        if not pages:
+            self.msg.config(text="✗ Facebook didn't list any Pages. Generate the token again, and when Facebook asks "
+                                 "which Pages to allow, pick your shop's Page.")
+            return
+        page = pages[0]
+        if len(pages) > 1:
+            names = "\n".join(f"{i}. {p.get('name')}" for i, p in enumerate(pages, 1))
+            n = simpledialog.askinteger("Which Page?", f"Which Page should items be posted to?\n\n{names}",
+                                        parent=self, minvalue=1, maxvalue=len(pages))
+            if not n:
+                return
+            page = pages[n - 1]
+        cfg = fb_load()
+        if cfg.get("page_id") != page["id"]:
+            cfg["posted"] = {}
+            cfg["connected"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        cfg.update(page_id=page["id"], page_name=page.get("name", ""), token=page["access_token"])
+        cfg.setdefault("offer", True)
+        cfg.setdefault("connected", datetime.now().astimezone().isoformat(timespec="seconds"))
+        fb_save(cfg)
+        self.destroy()
+        self.app.fb_update_ui()
+        messagebox.showinfo("Facebook", f"✓ Connected to {cfg['page_name']}.\n\nAfter you publish, the editor will "
+                                        "offer to post items you've added since now.", parent=self.app)
+
+
+class FacebookPostDialog(tk.Toplevel):
+    """Preview: tick which items to post, edit their text, then post."""
+
+    def __init__(self, app, items, auto=False):
+        super().__init__(app)
+        self.app, self.auto = app, auto
+        self.cfg = fb_load()
+        self.title("Post to Facebook")
+        self.transient(app)
+        self.geometry("860x540")
+        self.minsize(700, 440)
+        store = app.data["store"]
+        site = site_url()
+        self.items = items
+        self.texts, self.ticked = {}, {}
+        for p in items:
+            self.texts[p["id"]] = fb_caption(store, p, item_link(site, p))
+            self.ticked[p["id"]] = auto
+
+        f = ttk.Frame(self, padding=14)
+        f.pack(fill="both", expand=True)
+        head = "New items to post" if auto else "Post items"
+        ttk.Label(f, text=f"📣 {head} to {self.cfg.get('page_name') or 'your Page'}", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Tick the items to post. Click one to check its photo and change its text.",
+                  style="Muted.TLabel").pack(anchor="w", pady=(2, 8))
+        bottom = ttk.Frame(f)
+        bottom.pack(side="bottom", fill="x", pady=(10, 0))
+        body = ttk.Frame(f)
+        body.pack(fill="both", expand=True)
+
+        left = ttk.Frame(body)
+        left.pack(side="left", fill="y")
+        self.tree = ttk.Treeview(left, columns=("when",), show="tree headings", selectmode="browse", height=12)
+        self.tree.heading("#0", text="Item")
+        self.tree.heading("when", text="Added")
+        self.tree.column("#0", width=230)
+        self.tree.column("when", width=90)
+        self.tree.pack(fill="y", expand=True)
+        posted = self.cfg.get("posted", {})
+        for p in items:
+            d = parse_when(p.get("added"))
+            note = posted.get(p["id"], {})
+            when = d.strftime("%b %d").replace(" 0", " ") if d else ""
+            if note.get("at"):
+                when = "posted"
+            self.tree.insert("", "end", iid=p["id"], text=self.label(p), values=(when,))
+        self.tree.bind("<<TreeviewSelect>>", self.show)
+        self.tree.bind("<space>", lambda e: self.toggle())
+        self.tree.bind("<Double-1>", lambda e: self.toggle())
+
+        right = ttk.Frame(body, padding=(14, 0, 0, 0))
+        right.pack(side="left", fill="both", expand=True)
+        top = ttk.Frame(right)
+        top.pack(fill="x")
+        self.v_tick = tk.BooleanVar()
+        self.tick_chk = ttk.Checkbutton(top, text="Post this item", variable=self.v_tick, command=self.tick_changed)
+        self.tick_chk.pack(side="left")
+        self.thumb_lbl = ttk.Label(right, text="")
+        self.thumb_lbl.pack(anchor="w", pady=8)
+        self.thumb = None
+        self.text = tk.Text(right, height=9, wrap="word", font=("Segoe UI", 10), relief="solid", borderwidth=1, padx=6, pady=4)
+        self.text.pack(fill="both", expand=True)
+        self.text.bind("<KeyRelease>", self.text_changed)
+
+        note = ("Items you leave unticked won't be offered again (you can still post them from Store settings → "
+                "Facebook → Post items…)." if auto else "")
+        self.status = ttk.Label(bottom, text=note, style="Muted.TLabel", wraplength=520, justify="left")
+        self.status.pack(side="left")
+        ttk.Button(bottom, text="Not now", command=self.destroy).pack(side="right")
+        self.post_btn = ttk.Button(bottom, text="", style="Big.TButton", command=self.post)
+        self.post_btn.pack(side="right", padx=6)
+        self.update_button()
+        self.current = None
+        if items:
+            self.tree.selection_set(items[0]["id"])
+            self.tree.focus(items[0]["id"])
+        self.grab_set()
+
+    def label(self, p):
+        return ("☑ " if self.ticked[p["id"]] else "☐ ") + p.get("name", "")
+
+    def item(self, iid):
+        return next(p for p in self.items if p["id"] == iid)
+
+    def update_button(self):
+        n = sum(self.ticked.values())
+        self.post_btn.config(text=f"📣 Post {n} item{'s' if n != 1 else ''}" if n else "📣 Post",
+                             state="normal" if n else "disabled")
+
+    def show(self, _e=None):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        self.current = sel[0]
+        p = self.item(self.current)
+        self.v_tick.set(self.ticked[self.current])
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", self.texts[self.current])
+        self.thumb = None
+        img = (p.get("images") or [""])[0]
+        path = os.path.join(SITE_DIR, img) if img and not img.startswith("http") else ""
+        if HAVE_PIL and path and os.path.isfile(path):
+            try:
+                im = ImageOps.exif_transpose(Image.open(path))
+                im.thumbnail((220, 160))
+                self.thumb = ImageTk.PhotoImage(im)
+            except Exception:
+                self.thumb = None
+        if self.thumb:
+            self.thumb_lbl.config(image=self.thumb, text="")
+        else:
+            self.thumb_lbl.config(image="", text="(no photo; this will be a text post)" if not img else f"Photo: {img}")
+
+    def text_changed(self, _e=None):
+        if self.current:
+            self.texts[self.current] = self.text.get("1.0", "end").strip()
+
+    def tick_changed(self):
+        if self.current:
+            self.ticked[self.current] = self.v_tick.get()
+            self.tree.item(self.current, text=self.label(self.item(self.current)))
+            self.update_button()
+
+    def toggle(self):
+        if self.current:
+            self.v_tick.set(not self.v_tick.get())
+            self.tick_changed()
+
+    def post(self):
+        self.text_changed()
+        todo = [p for p in self.items if self.ticked[p["id"]]]
+        if not todo:
+            return
+        self.post_btn.config(state="disabled")
+        self.status.config(text="Posting…")
+        results = queue.Queue()
+
+        def work():
+            done = 0
+            for p in todo:
+                results.put(("line", f"Posting {p.get('name')}… ({done + 1} of {len(todo)})"))
+                try:
+                    post_id = fb_post(self.cfg, p, self.texts[p["id"]])
+                except CloudError as e:
+                    return results.put(("fail", str(e), done))
+                except Exception as e:
+                    return results.put(("fail", f"Something went wrong: {e}", done))
+                cfg = fb_load()
+                cfg.setdefault("posted", {})[p["id"]] = {
+                    "at": datetime.now().astimezone().isoformat(timespec="seconds"), "post": post_id}
+                fb_save(cfg)
+                done += 1
+            results.put(("ok", "", done))
+
+        def poll():
+            try:
+                while True:
+                    msg = results.get_nowait()
+                    if msg[0] == "line":
+                        self.status.config(text=msg[1])
+                        continue
+                    kind, err, done = msg
+                    if kind == "ok" and self.auto:     # unticked ones: don't ask about them again
+                        cfg = fb_load()
+                        for p in self.items:
+                            if not self.ticked[p["id"]]:
+                                cfg.setdefault("posted", {}).setdefault(p["id"], {
+                                    "skipped": datetime.now().astimezone().isoformat(timespec="seconds")})
+                        fb_save(cfg)
+                    page = self.cfg.get("page_name") or "your Page"
+                    if kind == "ok":
+                        self.destroy()
+                        messagebox.showinfo("Facebook", f"✓ Posted {done} item{'s' if done != 1 else ''} to {page}.",
+                                            parent=self.app)
+                    else:
+                        for p in todo[:done]:
+                            self.ticked[p["id"]] = False
+                            self.tree.item(p["id"], text=self.label(p), values=("posted",))
+                        self.update_button()
+                        self.status.config(text=f"Posted {done} of {len(todo)}.")
+                        messagebox.showerror("Facebook", err, parent=self)
+                    return
+            except queue.Empty:
+                pass
+            self.after(150, poll)
+
+        threading.Thread(target=work, daemon=True).start()
+        poll()
+
+
+class FacebookMixin:
+    def _build_facebook_box(self, parent, row):
+        fb = ttk.LabelFrame(parent, text=" Facebook ", padding=(10, 6))
+        fb.grid(row=row, column=0, columnspan=3, sticky="ew", pady=(14, 0))
+        fb.columnconfigure(0, weight=1)
+        self.fb_status = ttk.Label(fb, text="")
+        self.fb_status.grid(row=0, column=0, sticky="w")
+        bb = ttk.Frame(fb)
+        bb.grid(row=0, column=1, sticky="e")
+        self.fb_post_btn = ttk.Button(bb, text="📣 Post items…", command=self.fb_post_any)
+        self.fb_post_btn.pack(side="left")
+        self.fb_connect_btn = ttk.Button(bb, text="", command=self.fb_connect_toggle)
+        self.fb_connect_btn.pack(side="left", padx=(6, 0))
+        self.v_fb_offer = tk.BooleanVar(value=fb_load().get("offer", True))
+        self.fb_offer_chk = ttk.Checkbutton(fb, text="After I publish, offer to post new items",
+                                            variable=self.v_fb_offer, command=self.fb_offer_changed)
+        self.fb_offer_chk.grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(fb, text="Posts go up with the item's photo, price, description and a link to it. You see a preview "
+                           "first and nothing is posted unless you click Post. The Page key stays on this computer.",
+                  style="Muted.TLabel", wraplength=560, justify="left").grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.fb_update_ui()
+
+    def fb_update_ui(self):
+        cfg = fb_load()
+        on = bool(cfg.get("token"))
+        self.fb_status.config(text=f"✓ Connected to {cfg.get('page_name') or 'your Page'}" if on else "Not connected")
+        self.fb_connect_btn.config(text="Disconnect" if on else "Connect Facebook Page…")
+        self.fb_post_btn.config(state="normal" if on else "disabled")
+        self.fb_offer_chk.config(state="normal" if on else "disabled")
+
+    def fb_connect_toggle(self):
+        cfg = fb_load()
+        if cfg.get("token"):
+            if messagebox.askyesno("Facebook", f"Disconnect {cfg.get('page_name') or 'your Page'}?\n\n"
+                                               "The editor forgets the Page key. Posts already made stay on Facebook.",
+                                   parent=self):
+                cfg.pop("token", None)
+                fb_save(cfg)
+                self.fb_update_ui()
+        else:
+            FacebookConnectDialog(self)
+
+    def fb_offer_changed(self):
+        cfg = fb_load()
+        cfg["offer"] = self.v_fb_offer.get()
+        fb_save(cfg)
+
+    def fb_post_any(self):
+        cfg = fb_load()
+        if not cfg.get("token"):
+            return
+        if self.dirty:
+            self.save()
+        items = fb_candidates(self.data["products"], cfg, everything=True)
+        if not items:
+            messagebox.showinfo("Facebook", "There are no items to post (hidden and \"coming soon\" items are left out).",
+                                parent=self)
+            return
+        FacebookPostDialog(self, items)
+
+    def fb_offer(self):
+        """Called after a publish worked: offers to post items that haven't been posted yet."""
+        cfg = fb_load()
+        if not cfg.get("token") or not cfg.get("offer", True):
+            return
+        since = parse_when(cfg.get("connected"))
+        items = [p for p in fb_candidates(self.data["products"], cfg)
+                 if since and (parse_when(p.get("added")) or since) >= since]
+        if items:
+            FacebookPostDialog(self, items, auto=True)
+
+
+class StoreEditor(FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Store Editor")
@@ -2795,6 +3301,7 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             for v in (lv, uv):
                 v.trace_add("write", lambda *a: self.store_changed())
             self.link_vars.append((lv, uv))
+        self._build_facebook_box(f, 14)
 
         lg = ttk.Frame(f)
         lg.grid(row=8, column=2, rowspan=6, sticky="nw", padx=(16, 0), pady=(12, 0))
@@ -3401,6 +3908,8 @@ class PublishWindow(tk.Toplevel):
                             self.master.refresh_changes()
                     except Exception:
                         pass
+                    if kind == "ok":
+                        self.master.after(400, self.master.fb_offer)
                     return
         except queue.Empty:
             pass
@@ -3456,14 +3965,7 @@ class PublishWindow(tk.Toplevel):
             self.finish(False, "✗ Upload failed." + hint)
 
     def site_url(self):
-        ok, url = git("remote", "get-url", "origin")
-        m = re.search(r"github\.com[/:]([^/]+)/([^/]+?)(?:\.git)?$", url.strip()) if ok else None
-        if not m:
-            return ""
-        user, repo = m.group(1), m.group(2)
-        if repo.lower() == f"{user.lower()}.github.io":
-            return f"https://{user.lower()}.github.io/"
-        return f"https://{user.lower()}.github.io/{repo}/"
+        return site_url()
 
 
 if __name__ == "__main__":

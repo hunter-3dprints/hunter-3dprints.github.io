@@ -84,6 +84,26 @@ Use **▲ Move up / ▼ Move down** to change the order items appear in the shop
 - **"New" badge:** items get a green **NEW** badge for a while after you add them (14 days unless you change it in **Store settings → Selling → "New" badge**, or ⚙️ Settings in the app; 0 turns it off). The editor and the app remember the date each item was added. Items you already had got the date they first went on the site.
 - **New item alerts:** with the chat on, signed-in customers can tick **✨ Tell me about new items** on their account page. Items you add after that show up as a **✨ New items** entry in their 💬 Messages (with the green dot) the next time they visit the site. It's not an email or a phone notification: they see it when they come back.
 
+## Facebook posts
+
+The Store Editor can post your new items to your Facebook Page: photo, price, description and a link to the item.
+
+**One-time setup (about 15 minutes):**
+1. Go to https://developers.facebook.com/apps/ (log in with the Facebook account that runs your Page). Click **Create app**, give it any name (e.g. "Shop poster"), and pick the use case **Manage everything on your Page**. Finish creating it.
+2. In the app, open **App settings → Basic**. Copy the **App ID** and the **App secret** (click Show).
+3. Open https://developers.facebook.com/tools/explorer/. On the right, pick your app under **Meta App**. Under **Permissions** add `pages_manage_posts`, `pages_read_engagement` and `pages_show_list`. Click **Generate Access Token**, and when Facebook asks which Pages to allow, pick your shop's Page. Copy the token.
+4. In the Store Editor: **Store settings → Facebook → Connect Facebook Page…**. Paste the App ID, App secret and token, then click **Connect**. (The token from the Explorer runs out after about an hour, so do this step right away.)
+
+The editor turns that into a Page key that doesn't run out and keeps it on this computer only (in your Windows user folder), never on the website. The App secret isn't saved.
+
+**Every day:** after a Publish, the editor shows the items you added since connecting (from the editor or the phone app) that haven't been posted yet. Check the photo and text, change the text if you like, untick any you don't want, and click **📣 Post**. Unticked items aren't offered again. Nothing is ever posted without you clicking Post.
+
+To post an older item (or post one again), use **Store settings → Facebook → 📣 Post items…**. Untick "After I publish, offer to post new items" to stop the automatic offer.
+
+**If your posts don't show up for other people:** Facebook may only show posts from a new app to you while the app is in **Development** mode. In the app's dashboard, switch it to **Live** (Facebook asks for a link to a privacy policy first) and post again.
+
+**If posting stops working** ("the key isn't valid any more"), for example after you change your Facebook password: make a new token (step 3) and connect again.
+
 ## Catalog mode (show items without selling)
 
 To turn the shop into a catalog, go to **Store settings → Selling**, tick **Catalog only**, and click Publish.
