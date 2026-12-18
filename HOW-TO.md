@@ -92,13 +92,13 @@ The Store Editor can post your new items to your Facebook Page: photo, price, de
 1. Go to https://developers.facebook.com/apps/ (log in with the Facebook account that runs your Page). Click **Create app**, give it any name (e.g. "Shop poster"), and pick the use case **Manage everything on your Page**. Finish creating it.
 2. In the app, open **App settings → Basic**. Copy the **App ID** and the **App secret** (click Show).
 3. Open https://developers.facebook.com/tools/explorer/. On the right, pick your app under **Meta App**. Under **Permissions** add `pages_manage_posts`, `pages_read_engagement` and `pages_show_list`. Click **Generate Access Token**, and when Facebook asks which Pages to allow, pick your shop's Page. Copy the token.
-4. In the Store Editor: **Store settings → Facebook → Connect Facebook Page…**. Paste the App ID, App secret and token, then click **Connect**. (The token from the Explorer runs out after about an hour, so do this step right away.)
+4. In the Store Editor, open the **Facebook** tab and click **Connect Facebook Page…** (top right). Paste the App ID, App secret and token, then click **Connect**. (The token from the Explorer runs out after about an hour, so do this step right away.)
 
 The editor turns that into a Page key that doesn't run out and keeps it on this computer only (in your Windows user folder), never on the website. The App secret isn't saved.
 
 **Every day:** after a Publish, the editor shows the items you added since connecting (from the editor or the phone app) that haven't been posted yet. Check the photo and text, change the text if you like, untick any you don't want, and click **📣 Post**. Unticked items aren't offered again. Nothing is ever posted without you clicking Post.
 
-To post an older item (or post one again), use **Store settings → Facebook → 📣 Post items…**. Untick "After I publish, offer to post new items" to stop the automatic offer.
+**The Facebook tab** lists every item with when it went up on Facebook ("Not posted" items are in orange). Click an item to see its photo and change its text, then click **📣 Post to Facebook**. Ctrl+click to post several at once. **🔗 See it on Facebook** opens a post you made, and **↺ Reset text** brings back the standard text. Untick "After I publish, offer to post the new items" to stop the window that pops up after a Publish.
 
 **If your posts don't show up for other people:** Facebook may only show posts from a new app to you while the app is in **Development** mode. In the app's dashboard, switch it to **Live** (Facebook asks for a link to a privacy policy first) and post again.
 
