@@ -273,6 +273,8 @@ The key is saved only on that phone or browser. If you lose a phone, delete the 
 Open `style.css` in Notepad. The colors at the top control the whole site.
 For example, change `--accent: #e8572a;` to a different color code.
 
+**Light / dark mode:** the 🌙/☀️ button in the site's menu switches it. Until a visitor presses it, the site follows their phone or computer setting, and their choice is remembered. The dark colors are in the `html[data-theme="dark"]` block right under the light ones. Black-and-white logos turn white in dark mode automatically; colorful logos are left as they are.
+
 ## If you change the editor's code
 Rebuild the .exe from a terminal in this folder:
 ```
