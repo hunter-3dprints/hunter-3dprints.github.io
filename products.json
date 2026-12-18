@@ -81,15 +81,14 @@
       "hidden": false
     },
     {
-      "id": "alien-keychain",
-      "name": "Alien keychain",
+      "id": "santa-hat-keychain",
+      "name": "Santa hat keychain",
       "price": 2,
-      "category": "keychains",
-      "subcategory": "standard",
+      "category": "Seasonal items",
+      "subcategory": "Keychains",
       "description": "",
       "images": [
-        "images/alien-keychain-mxomj8u20.jpg",
-        "images/alien-keychain-mxomj8u21.jpg"
+        "images/santa-hat-keychain-mxsyqb560.jpg"
       ],
       "options_label": "Color",
       "options": [],
@@ -103,14 +102,15 @@
       "hidden": false
     },
     {
-      "id": "santa-hat-keychain",
-      "name": "Santa hat keychain",
+      "id": "alien-keychain",
+      "name": "Alien keychain",
       "price": 2,
-      "category": "Seasonal items",
-      "subcategory": "Keychains",
+      "category": "keychains",
+      "subcategory": "standard",
       "description": "",
       "images": [
-        "images/santa-hat-keychain-mxsyqb560.jpg"
+        "images/alien-keychain-mxomj8u20.jpg",
+        "images/alien-keychain-mxomj8u21.jpg"
       ],
       "options_label": "Color",
       "options": [],
