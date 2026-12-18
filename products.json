@@ -22,9 +22,9 @@
     "catalog_show_prices": true,
     "timelapse_crop": {
       "x": 0.25,
-      "y": 0.0,
+      "y": 0,
       "w": 0.75,
-      "h": 1.0
+      "h": 1
     }
   },
   "products": [
@@ -83,7 +83,7 @@
     {
       "id": "alien-keychain",
       "name": "Alien keychain",
-      "price": 2.0,
+      "price": 2,
       "category": "keychains",
       "subcategory": "standard",
       "description": "",
@@ -105,7 +105,7 @@
     {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
-      "price": 5.0,
+      "price": 5,
       "category": "keychains",
       "description": "",
       "images": [
@@ -137,7 +137,7 @@
     {
       "id": "gearshifter",
       "name": "gearshifter keychain",
-      "price": 3.0,
+      "price": 3,
       "category": "keychains",
       "subcategory": "interactive",
       "description": "",
@@ -162,7 +162,7 @@
     {
       "id": "turbo-keychain",
       "name": "Turbo keychain",
-      "price": 2.0,
+      "price": 2,
       "category": "keychains",
       "subcategory": "interactive",
       "description": "",
@@ -204,6 +204,27 @@
         "black",
         "pink"
       ],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
+      "id": "santa-hat-keychain",
+      "name": "Santa hat keychain",
+      "price": 2,
+      "category": "Seasonal items",
+      "subcategory": "Keychains",
+      "description": "",
+      "images": [
+        "images/santa-hat-keychain-mxsyqb560.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
       "buy_link": "",
       "model_source": "original",
       "designer": "",
