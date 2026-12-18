@@ -79,6 +79,11 @@ Use **▲ Move up / ▼ Move down** to change the order items appear in the shop
 
 ---
 
+## New items
+
+- **"New" badge:** items get a green **NEW** badge for a while after you add them (14 days unless you change it in **Store settings → Selling → "New" badge**, or ⚙️ Settings in the app; 0 turns it off). The editor and the app remember the date each item was added. Items you already had got the date they first went on the site.
+- **New item alerts:** with the chat on, signed-in customers can tick **✨ Tell me about new items** on their account page. Items you add after that show up as a **✨ New items** entry in their 💬 Messages (with the green dot) the next time they visit the site. It's not an email or a phone notification: they see it when they come back.
+
 ## Catalog mode (show items without selling)
 
 To turn the shop into a catalog, go to **Store settings → Selling**, tick **Catalog only**, and click Publish.

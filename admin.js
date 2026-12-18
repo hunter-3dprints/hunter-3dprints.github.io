@@ -1049,7 +1049,7 @@ $("item-form").addEventListener("submit", async (e) => {
       const i = findIndex(data, id);
       data.products[i] = { ...data.products[i], ...fields };
     } else {
-      data.products.push({ id: "", ...fields });
+      data.products.push({ id: "", ...fields, added: new Date().toISOString() });   // for the "New" badge
     }
   }, newFiles, `${id ? "Update" : "Add"} ${name} (admin page)`);
   $("f-save").disabled = false;
@@ -1675,6 +1675,7 @@ function fillSettings() {
   $("st-links").innerHTML = "";
   (s.links || []).forEach((l) => addLinkRow(l.label, l.url));
   $("st-chat").checked = !!s.chat_enabled;
+  $("st-new-days").value = s.new_days ?? 14;
   $("st-chat-email").checked = s.chat_email_alerts !== false;
   st.logo = st.icon = null;
   st.removed = {};
@@ -1800,6 +1801,7 @@ $("st-form").addEventListener("submit", async (e) => {
     currency_code: code, paypal_me: $("st-paypal").value.trim(), links,
     catalog_mode: $("st-catalog").checked, catalog_show_prices: $("st-prices").checked,
     chat_enabled: $("st-chat").checked, chat_email_alerts: $("st-chat-email").checked,
+    new_days: Math.max(0, Math.min(90, parseInt($("st-new-days").value, 10) || 0)),
   };
   const newFiles = [];
   if (st.logo) { fields.logo = "images/logo.png"; newFiles.push({ path: fields.logo, base64: st.logo.base64 }); }

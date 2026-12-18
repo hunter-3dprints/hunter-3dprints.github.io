@@ -27,7 +27,8 @@
       "h": 1
     },
     "chat_enabled": true,
-    "chat_email_alerts": true
+    "chat_email_alerts": true,
+    "new_days": 3
   },
   "products": [
     {
@@ -49,7 +50,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": true,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-18T06:26:57-06:00"
     },
     {
       "id": "whistle-keychain",
@@ -73,7 +75,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-07T07:40:59-06:00"
     },
     {
       "id": "lowpoly-heart-keychain",
@@ -101,7 +104,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-06T19:35:56-06:00"
     },
     {
       "id": "alien-keychain",
@@ -123,7 +127,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-15T05:34:28-06:00"
     },
     {
       "id": "can-tab-lifter",
@@ -155,7 +160,8 @@
       "coming_soon": false,
       "model_source": "original",
       "designer": "",
-      "model_link": ""
+      "model_link": "",
+      "added": "2026-12-05T22:28:59-06:00"
     },
     {
       "id": "gearshifter",
@@ -180,7 +186,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-06T19:35:56-06:00"
     },
     {
       "id": "turbo-keychain",
@@ -205,7 +212,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-15T13:14:51-06:00"
     },
     {
       "id": "atom-fidget-spinner",
@@ -234,7 +242,8 @@
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
-      "hidden": false
+      "hidden": false,
+      "added": "2026-12-16T12:58:49-06:00"
     }
   ],
   "timelapses": [

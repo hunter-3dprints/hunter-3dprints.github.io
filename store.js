@@ -145,6 +145,7 @@
       if (p.coming_soon) badge = `<span class="badge soon">Coming soon</span>`;
       else if (p.in_stock === false) badge = `<span class="badge">Sold out</span>`;
       else if (p.featured) badge = `<span class="badge featured">Featured</span>`;
+      if (isNew(p) && !p.coming_soon) badge += `<span class="badge new">New</span>`;
       return `
         <button class="card${p.coming_soon ? " coming-soon" : p.in_stock === false ? " sold-out" : ""}" data-i="${i}">
           <div class="card-img">
@@ -186,6 +187,13 @@
     return "mailto:" + store.contact_email +
       "?subject=" + encodeURIComponent(subject) +
       "&body=" + encodeURIComponent(body);
+  }
+
+  // Items added in the last few days (Store settings → "New" badge) get a New badge
+  function isNew(p) {
+    const days = store.new_days ?? 14;
+    const added = Date.parse(p.added || "");
+    return days > 0 && added > 0 && Date.now() - added < days * 86400000;
   }
 
   // The chat (chat.js) is on, so questions about an item can go there
@@ -326,6 +334,14 @@
     $("modal").showModal();
     history.replaceState(null, "", "#item-" + encodeURIComponent(p.id || i));
   }
+
+  // Lets the chat's "New items" list open an item on this page. Returns false if there's no such item.
+  window.shopOpenItem = (id) => {
+    const i = products.findIndex((p, k) => String(p.id || k) === String(id));
+    if (i < 0) return false;
+    openProduct(i);
+    return true;
+  };
 
   function closeProduct() {
     $("modal").close();

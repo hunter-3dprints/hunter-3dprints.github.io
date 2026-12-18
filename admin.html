@@ -312,12 +312,14 @@
           <legend>Selling</legend>
           <label class="check"><input type="checkbox" id="st-catalog"> Catalog only (show items, but no buying)</label>
           <label class="check"><input type="checkbox" id="st-prices"> Show prices</label>
+          <label class="field" style="max-width:340px"><span>✨ “New” badge on items for this many days (0 = off)</span>
+            <input id="st-new-days" type="number" min="0" max="90" inputmode="numeric"></label>
         </fieldset>
         <fieldset class="box">
           <legend>Chat</legend>
           <label class="check"><input type="checkbox" id="st-chat"> Show a 💬 Chat button on the website (customers sign in to chat)</label>
           <label class="check"><input type="checkbox" id="st-chat-email"> Email me when someone writes (to the contact email above)</label>
-          <p class="note">Catalog only hides the cart, Buy/PayPal buttons and sign-in. Items get an “Ask about this item” email button instead.</p>
+          <p class="note">Catalog only hides the cart and Buy/PayPal buttons. Items get an “Ask about this item” button that opens the chat (or emails you when the chat is off). Signed-in customers can also turn on “Tell me about new items” on their account page.</p>
         </fieldset>
 
         <fieldset class="box">

@@ -101,6 +101,7 @@ a { color: inherit; }
 }
 .badge.featured { background: var(--accent); }
 .badge.soon { background: #3b5bdb; }
+.badge.new { left: auto; right: 10px; background: #1fa34a; }
 .card-body { padding: 14px 16px 18px; }
 .card-body h3 { margin: 0 0 4px; font-size: 1.05rem; }
 .card-body .price { margin: 0; }
@@ -365,6 +366,17 @@ a { color: inherit; }
 .nav-badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; background: #1fa34a; color: #fff;
              font-size: .72rem; font-weight: 700; line-height: 18px; text-align: center; vertical-align: 1px; }
 .field[hidden] { display: none; }
+.check-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; cursor: pointer; }
+.check-row[hidden] { display: none; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+.check-row .note { font-size: .85rem; }
+.chat-items { display: flex; flex-direction: column; gap: 8px; }
+.chat-item { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 14px;
+             background: #fff; color: inherit; text-decoration: none; }
+.chat-item:hover { border-color: var(--accent); }
+.chat-item img, .chat-item-img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: #f0ece6; flex: none; }
+.chat-item b { display: block; }
+.chat-item small { color: var(--muted); }
 @media (max-width: 520px) {
   .chat-widget { right: 12px; bottom: 12px; }
   .chat-open .chat-widget { inset: 0; }

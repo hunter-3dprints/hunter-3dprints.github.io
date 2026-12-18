@@ -16,6 +16,7 @@ const STATUS = {
 };
 
 let store = {};
+let newItemsOn = false;   // "Tell me about new items" as saved
 let backend;
 let mode = "signin"; // signin | signup | reset
 const next = new URLSearchParams(location.search).get("next");
@@ -122,6 +123,7 @@ async function loadProfile() {
   try {
     const p = await backend.getProfile();
     $("p-name").value = p.name || "";
+    $("p-new").checked = newItemsOn = !!p.new_items;
     $("p-address").value = p.address || "";
   } catch { /* ignore */ }
 }
@@ -164,6 +166,7 @@ async function start() {
     $("me").hidden = false;
     $("me-email").textContent = u.email;
     $("orders-wrap").hidden = !!store.catalog_mode;   // no ordering in catalog mode
+    $("p-new-row").hidden = !store.chat_enabled;
     if (store.catalog_mode) {
       $("p-title").textContent = "Your details";
       $("p-note").textContent = "Your name is shown with your messages.";
@@ -192,7 +195,14 @@ async function start() {
   });
   $("profile").addEventListener("submit", async (e) => {
     e.preventDefault();
-    await backend.saveProfile({ name: $("p-name").value.trim(), address: $("p-address").value.trim() });
+    const data = { name: $("p-name").value.trim(), address: $("p-address").value.trim() };
+    if (store.chat_enabled) {
+      data.new_items = $("p-new").checked;
+      // start counting from now, so turning it on doesn't list every item that's already there
+      if (data.new_items && !newItemsOn) data.new_items_seen = new Date().toISOString();
+      newItemsOn = data.new_items;
+    }
+    await backend.saveProfile(data);
     $("p-saved").hidden = false;
     setTimeout(() => ($("p-saved").hidden = true), 2000);
   });

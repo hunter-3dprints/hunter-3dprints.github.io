@@ -66,6 +66,25 @@ def slugify(text):
     return s or "item"
 
 
+def first_seen_dates():
+    """{item id or name: when it first appeared in products.json}, from the git history."""
+    out = {}
+    ok, log = git("log", "--reverse", "--format=%H %aI", "--", "products.json", timeout=60)
+    if not ok:
+        return out
+    for line in log.splitlines():
+        try:
+            rev, when = line.split()
+            ok, text = git("show", f"{rev}:products.json", timeout=60)
+            for p in json.loads(text).get("products", []) if ok else []:
+                for key in (p.get("id"), p.get("name")):
+                    if key and key not in out:
+                        out[key] = when
+        except (ValueError, json.JSONDecodeError):
+            continue
+    return out
+
+
 def load_data():
     if not os.path.exists(DATA_FILE):
         return {"store": {"name": "My 3D Print Shop", "currency_symbol": "$", "links": []}, "products": []}
@@ -2187,7 +2206,7 @@ ITEM_FIELDS = {
     "description": "description", "images": "photos", "options_label": "options label",
     "options": "options", "buy_link": "payment link", "model_source": "model", "designer": "designer",
     "model_link": "model link", "in_stock": "in stock", "coming_soon": "coming soon",
-    "featured": "featured", "hidden": "hidden",
+    "featured": "featured", "hidden": "hidden", "added": "date added",
 }
 TL_FIELDS = {
     "title": "title", "description": "description", "video": "video file",
@@ -2203,7 +2222,7 @@ STORE_FIELDS = {
     "currency_symbol": "currency symbol", "currency_code": "currency code", "paypal_me": "PayPal.me",
     "links": "links", "accounts_enabled": "online orders", "firebase": "Firebase setup",
     "logo": "logo", "icon": "small logo", "catalog_mode": "catalog only", "catalog_show_prices": "show prices",
-    "chat_enabled": "chat button", "chat_email_alerts": "chat emails",
+    "chat_enabled": "chat button", "chat_email_alerts": "chat emails", "new_days": "\"New\" badge days",
 }
 
 
@@ -2810,9 +2829,9 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         self.cat_prices_chk = ttk.Checkbutton(cat, text="Show prices", variable=self.v_cat_prices,
                                               command=self.catalog_changed)
         self.cat_prices_chk.grid(row=0, column=1, sticky="w", padx=(20, 0))
-        ttk.Label(cat, text="Hides the cart, Buy and PayPal buttons and sign-in. Items get an \"Ask about this item\" "
-                            "email button instead (needs your contact email). Untick to sell again; "
-                            "your payment settings are kept.",
+        ttk.Label(cat, text="Hides the cart, Buy and PayPal buttons. Items get an \"Ask about this item\" button instead "
+                            "(it opens the chat when that's on, or emails you). Customers can still sign in to message you. "
+                            "Untick to sell again; your payment settings are kept.",
                   style="Muted.TLabel", wraplength=900, justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.v_chat = tk.BooleanVar(value=bool(s.get("chat_enabled")))
         self.v_chat_email = tk.BooleanVar(value=s.get("chat_email_alerts", True) is not False)
@@ -2823,7 +2842,27 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
         ttk.Label(cat, text="Customers sign in to chat with you. You answer in the Shop admin app or the admin page "
                             "(Chats tab). Needs Online orders set up and the latest database rules (Online orders → 📋 Copy rules).",
                   style="Muted.TLabel", wraplength=900, justify="left").grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        nd = ttk.Frame(cat)
+        nd.grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        ttk.Label(nd, text="✨ \"New\" badge on items for").pack(side="left")
+        self.v_new_days = tk.StringVar(value=str(s.get("new_days", 14)))
+        ttk.Spinbox(nd, from_=0, to=90, width=4, textvariable=self.v_new_days,
+                    command=self.new_days_changed).pack(side="left", padx=4)
+        self.v_new_days.trace_add("write", lambda *_: self.new_days_changed())
+        ttk.Label(nd, text="days after you add them (0 = no badge)").pack(side="left")
+        ttk.Label(cat, text="Signed-in customers can also turn on \"Tell me about new items\" on their account page; "
+                            "new items then show up in their 💬 Messages (needs the chat on).",
+                  style="Muted.TLabel", wraplength=900, justify="left").grid(row=5, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.catalog_changed(initial=True)
+
+    def new_days_changed(self):
+        try:
+            n = max(0, min(90, int(self.v_new_days.get())))
+        except ValueError:
+            return
+        if self.data["store"].get("new_days", 14) != n:
+            self.data["store"]["new_days"] = n
+            self.mark_dirty()
 
     def chat_changed(self):
         s = self.data["store"]
@@ -3212,8 +3251,20 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
             d["id"] = did
             used.add(did)
 
+    def stamp_added(self):
+        """Every item gets the date it was added (for the "New" badge). Older items get the
+        date they first showed up in the shop's history; brand-new ones get now."""
+        missing = [p for p in self.data["products"] if not p.get("added")]
+        if not missing:
+            return
+        seen = first_seen_dates()
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        for p in missing:
+            p["added"] = seen.get(p.get("id")) or seen.get(p.get("name")) or now
+
     def save(self):
         self.assign_ids()
+        self.stamp_added()
         tmp = DATA_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=2, ensure_ascii=False)

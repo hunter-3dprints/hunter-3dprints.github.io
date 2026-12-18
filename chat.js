@@ -2,6 +2,7 @@
 // Customers need an account (sign in on account.html); the owner answers in the admin page / phone app.
 // Each conversation has its own subject. The account page also lists them (an element with id="inbox").
 // Also keeps the "Sign in / My account" menu link up to date, with a count of unread replies.
+// Customers who ticked "Tell me about new items" get a "✨ New items" entry listing what was added since they last looked.
 // You normally never need to edit this file.
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
@@ -9,7 +10,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
 }[c]));
 const ALERT_GAP_MS = 30 * 60 * 1000;   // email the owner at most once per half hour per conversation
 
-let store = {}, backend = null, user = null, profileName = "";
+let store = {}, products = [], backend = null, user = null, profileName = "", profile = {};
+const NEW_ID = "new-items";            // the made-up inbox entry for new items (not stored in the database)
 let chats = [], loaded = false, messages = [];
 let view = "list";                     // "list", "new" or a conversation id
 let stopList = null, stopMsgs = null;
@@ -30,7 +32,27 @@ const shortTime = (d) => !d ? "" : new Date().toDateString() === d.toDateString(
 // Links in messages become clickable
 const linkify = (t) => esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
 const subjectOf = (c) => c.subject || "Chat";
-const unreadCount = () => chats.filter((c) => c.unread_customer).length;
+const unreadCount = () => inbox().filter((c) => c.unread_customer).length;
+
+// Items added since the customer last looked (only if they asked to be told)
+function unseenItems() {
+  if (!user || !profile.new_items) return [];
+  const seen = Date.parse(profile.new_items_seen || "") || Date.now();
+  return products.filter((p) => (Date.parse(p.added || "") || 0) > seen)
+    .sort((a, b) => Date.parse(b.added) - Date.parse(a.added));
+}
+let shownItems = null;                 // what the New items entry showed when it was opened
+function inbox() {
+  const list = view === NEW_ID && shownItems ? shownItems : unseenItems();
+  if (!list.length) return chats;
+  return [{
+    id: NEW_ID, subject: `✨ New item${list.length === 1 ? "" : "s"} (${list.length})`, last_from: "owner",
+    last_text: list.map((p) => p.name).join(", "), updated: new Date(Date.parse(list[0].added)),
+    unread_customer: view !== NEW_ID,
+  }, ...chats];
+}
+const itemLink = (p) => "index.html#item-" + encodeURIComponent(p.id || "");
+const itemImage = (p) => (p.images && p.images[0]) || "";
 
 function build() {
   const wrap = document.createElement("div");
@@ -64,6 +86,8 @@ function build() {
     }
     const row = e.target.closest("[data-chat]");
     if (row) go(row.dataset.chat);
+    const item = e.target.closest("[data-item]");      // on the shop page, open the item right here
+    if (item && window.shopOpenItem && window.shopOpenItem(item.dataset.item)) { e.preventDefault(); close(); }
   });
   el.body.addEventListener("submit", (e) => { e.preventDefault(); startNew(); });
   el.back.addEventListener("click", () => go("list"));
@@ -87,7 +111,7 @@ function open(where) {
   if (!el.panel) return;
   el.panel.hidden = false;
   document.body.classList.add("chat-open");
-  go(where || (view !== "list" && view !== "new" && !chats.some((c) => c.id === view) ? "list" : view));
+  go(where || (view !== "list" && view !== "new" && !inbox().some((c) => c.id === view) ? "list" : view));
 }
 
 function close() {
@@ -103,7 +127,13 @@ function go(where) {
     stopMsgs = null;
     messages = [];
     view = where;
-    if (user && where !== "list" && where !== "new") {
+    shownItems = null;
+    if (where === NEW_ID) {               // opening it counts as seen
+      shownItems = unseenItems();
+      profile.new_items_seen = new Date().toISOString();
+      backend.saveProfile({ new_items_seen: profile.new_items_seen }).catch(() => {});
+    }
+    if (user && where !== "list" && where !== "new" && where !== NEW_ID) {
       stopMsgs = backend.watchMessages(where, (list) => { messages = list; render(); }, (e) => showError(backend.friendlyError(e)));
     }
   }
@@ -133,7 +163,7 @@ function listHtml(list, link) {
     <${tag} ${link ? `href="#chat-${esc(c.id)}"` : `type="button"`} class="inbox-row${c.unread_customer ? " unread" : ""}" data-chat="${esc(c.id)}">
       <span class="inbox-info"><b>${esc(subjectOf(c))}</b>
         <span class="inbox-last">${c.last_from === "owner" ? "" : "You: "}${esc(c.last_text || "")}</span></span>
-      <span class="inbox-when">${esc(shortTime(c.updated))}${c.unread_customer ? `<i class="inbox-new">New reply</i>` : ""}</span>
+      <span class="inbox-when">${esc(shortTime(c.updated))}${c.unread_customer ? `<i class="inbox-new">${c.id === NEW_ID ? "New" : "New reply"}</i>` : ""}</span>
     </${tag}>`).join("");
 }
 
@@ -161,7 +191,7 @@ function render() {
     el.sub.textContent = "Chat with " + (store.name || "the shop") + " · I usually reply within a day.";
     if (!loaded) { el.body.innerHTML = `<p class="note chat-center">Loading…</p>`; return; }
     el.body.innerHTML = `<button type="button" class="btn btn-primary chat-new" data-chat="new">＋ New message</button>` +
-      (chats.length ? `<div class="inbox">${listHtml(chats)}</div>`
+      (inbox().length ? `<div class="inbox">${listHtml(inbox())}</div>`
         : hello + `<p class="note chat-center">No messages yet.</p>`);
     return;
   }
@@ -177,6 +207,18 @@ function render() {
           <button type="submit" class="btn btn-primary">Send</button>
         </form>`;
     }
+    return;
+  }
+  if (view === NEW_ID) {
+    const list = shownItems || [];
+    el.title.textContent = "✨ New items";
+    el.sub.textContent = "Just added to " + (store.name || "the shop");
+    el.body.innerHTML = `<div class="chat-items">` + list.map((p) => `
+      <a class="chat-item" href="${esc(itemLink(p))}" data-item="${esc(p.id || "")}">
+        ${itemImage(p) ? `<img src="${esc(itemImage(p))}" alt="" loading="lazy">` : `<span class="chat-item-img"></span>`}
+        <span><b>${esc(p.name)}</b><small>${p.coming_soon ? "Coming soon" : "Added " + esc(shortTime(new Date(Date.parse(p.added))))}</small></span>
+      </a>`).join("") + `</div>` +
+      `<p class="note chat-center">You get these because you asked to hear about new items. You can turn it off on your <a href="account.html">account page</a>.</p>`;
     return;
   }
   // one conversation
@@ -199,7 +241,7 @@ function renderNav() {
   if (!a) return;
   a.hidden = false;
   const n = unreadCount();
-  a.innerHTML = (user ? "My account" : "Sign in") + (n ? ` <span class="nav-badge" title="New replies">${n}</span>` : "");
+  a.innerHTML = (user ? "My account" : "Sign in") + (n ? ` <span class="nav-badge" title="New in your messages">${n}</span>` : "");
 }
 
 // The Messages list on the account page
@@ -210,7 +252,7 @@ function renderInboxPage() {
   if (wrap) wrap.hidden = !user;
   if (!user) return;
   box.innerHTML = !loaded ? `<p class="note">Loading…</p>` :
-    (chats.length ? `<div class="inbox">${listHtml(chats, true)}</div>`
+    (inbox().length ? `<div class="inbox">${listHtml(inbox(), true)}</div>`
       : `<p class="note">No messages yet. Questions about an item or a custom print? Send me one.</p>`) +
     `<a class="btn btn-outline" href="#chat-new">＋ New message</a>`;
 }
@@ -295,6 +337,9 @@ function watch(u) {
   messages = [];
   loaded = false;
   view = "list";
+  shownItems = null;
+  profile = {};
+  profileName = "";
   user = u;
   if (u) {
     stopList = backend.watchMyChats(u.uid, (list) => {
@@ -305,7 +350,12 @@ function watch(u) {
       render();
       markRead();
     }, (e) => { loaded = true; showError(backend.friendlyError(e)); render(); });
-    backend.getProfile().then((p) => (profileName = p.name || "")).catch(() => {});
+    backend.getProfile().then((p) => {
+      profile = p || {};
+      profileName = profile.name || "";
+      render();
+      if (location.hash === "#chat-" + NEW_ID) { view = "list"; fromHash(); }
+    }).catch(() => {});
   }
   render();
   fromHash();
@@ -334,7 +384,9 @@ function fromHash() {
 async function start() {
   try {
     const r = await fetch("products.json", { cache: "no-store" });
-    store = (await r.json()).store || {};
+    const data = await r.json();
+    store = data.store || {};
+    products = (data.products || []).filter((p) => !p.hidden);
   } catch { return; }
   if (!(store.accounts_enabled && store.firebase && store.firebase.apiKey)) return;
   if (location.pathname.endsWith("/admin.html")) return;
