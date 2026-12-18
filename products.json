@@ -103,6 +103,27 @@
       "hidden": false
     },
     {
+      "id": "santa-hat-keychain",
+      "name": "Santa hat keychain",
+      "price": 2,
+      "category": "Seasonal items",
+      "subcategory": "Keychains",
+      "description": "",
+      "images": [
+        "images/santa-hat-keychain-mxsyqb560.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
       "id": "can-tab-lifter",
       "name": "Can Tab Lifter",
       "price": 5,
@@ -133,27 +154,6 @@
       "model_source": "original",
       "designer": "",
       "model_link": ""
-    },
-    {
-      "id": "santa-hat-keychain",
-      "name": "Santa hat keychain",
-      "price": 2,
-      "category": "Seasonal items",
-      "subcategory": "Keychains",
-      "description": "",
-      "images": [
-        "images/santa-hat-keychain-mxsyqb560.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "original",
-      "designer": "",
-      "model_link": "",
-      "in_stock": true,
-      "coming_soon": false,
-      "featured": false,
-      "hidden": false
     },
     {
       "id": "gearshifter",
