@@ -135,6 +135,27 @@
       "model_link": ""
     },
     {
+      "id": "santa-hat-keychain",
+      "name": "Santa hat keychain",
+      "price": 2,
+      "category": "Seasonal items",
+      "subcategory": "Keychains",
+      "description": "",
+      "images": [
+        "images/santa-hat-keychain-mxsyqb560.jpg"
+      ],
+      "options_label": "Color",
+      "options": [],
+      "buy_link": "",
+      "model_source": "original",
+      "designer": "",
+      "model_link": "",
+      "in_stock": true,
+      "coming_soon": false,
+      "featured": false,
+      "hidden": false
+    },
+    {
       "id": "gearshifter",
       "name": "gearshifter keychain",
       "price": 3,
@@ -154,27 +175,6 @@
       "model_source": "community",
       "designer": "Jerryie",
       "model_link": "https://www.printables.com/model/1340477-print-in-place-gear-shift-fidget-toy",
-      "in_stock": true,
-      "coming_soon": false,
-      "featured": false,
-      "hidden": false
-    },
-    {
-      "id": "santa-hat-keychain",
-      "name": "Santa hat keychain",
-      "price": 2,
-      "category": "Seasonal items",
-      "subcategory": "Keychains",
-      "description": "",
-      "images": [
-        "images/santa-hat-keychain-mxsyqb560.jpg"
-      ],
-      "options_label": "Color",
-      "options": [],
-      "buy_link": "",
-      "model_source": "original",
-      "designer": "",
-      "model_link": "",
       "in_stock": true,
       "coming_soon": false,
       "featured": false,
