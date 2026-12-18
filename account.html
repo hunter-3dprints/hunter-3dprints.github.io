@@ -50,15 +50,22 @@
         <button class="btn btn-outline" id="signout">Sign out</button>
       </div>
 
-      <h2 style="margin-top:32px">My orders</h2>
-      <div id="orders"></div>
-      <p id="no-orders" class="note" hidden>No orders yet. <a href="index.html#shop">Browse the shop</a></p>
+      <section id="inbox-wrap" hidden>
+        <h2 style="margin-top:32px">💬 Messages</h2>
+        <div id="inbox"></div>
+      </section>
+
+      <section id="orders-wrap">
+        <h2 style="margin-top:32px">My orders</h2>
+        <div id="orders"></div>
+        <p id="no-orders" class="note" hidden>No orders yet. <a href="index.html#shop">Browse the shop</a></p>
+      </section>
 
       <form class="panel" id="profile">
-        <h3>Shipping details</h3>
-        <p class="note" style="margin-top:-6px">Saved for faster checkout.</p>
+        <h3 id="p-title">Shipping details</h3>
+        <p class="note" id="p-note" style="margin-top:-6px">Saved for faster checkout.</p>
         <label class="field"><span>Full name</span><input id="p-name" autocomplete="name"></label>
-        <label class="field"><span>Shipping address</span><textarea id="p-address" rows="4" autocomplete="street-address"></textarea></label>
+        <label class="field" id="p-address-row"><span>Shipping address</span><textarea id="p-address" rows="4" autocomplete="street-address"></textarea></label>
         <button class="btn btn-outline" type="submit">Save</button>
         <span id="p-saved" class="note" hidden>✓ Saved</span>
       </form>
@@ -66,5 +73,6 @@
   </main>
 
   <script type="module" src="account.js"></script>
+  <script type="module" src="chat.js"></script>
 </body>
 </html>

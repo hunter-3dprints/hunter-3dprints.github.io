@@ -355,6 +355,37 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if signedIn() && request.auth.uid == userId;
     }
+
+    // Chat: each conversation belongs to one customer (its uid field) and has a subject.
+    match /chats/{chatId} {
+      function customerKeys() {
+        return request.resource.data.keys().hasOnly(["uid", "email", "name", "subject", "updated", "last_text",
+                                                     "last_from", "unread_owner", "unread_customer", "alerted", "archived"])
+          && (request.resource.data.get("archived", false) == false     // only you can archive
+              || (resource != null && request.resource.data.archived == resource.data.get("archived", false)))
+          && request.resource.data.get("subject", "") is string
+          && request.resource.data.get("subject", "").size() <= 120;
+      }
+      allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isOwner()
+        || (signedIn() && request.resource.data.uid == request.auth.uid && customerKeys());
+      allow update: if isOwner()
+        || (signedIn() && resource.data.uid == request.auth.uid
+            && request.resource.data.uid == request.auth.uid && customerKeys());
+      allow delete: if isOwner();
+
+      match /messages/{msgId} {
+        allow read: if isOwner()
+          || (signedIn() && get(/databases/$(database)/documents/chats/$(chatId)).data.uid == request.auth.uid);
+        allow create: if request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && ((isOwner() && request.resource.data.from == "owner")
+              || (signedIn() && request.resource.data.from == "customer"
+                  && getAfter(/databases/$(database)/documents/chats/$(chatId)).data.uid == request.auth.uid));
+        allow delete: if isOwner();
+      }
+    }
   }
 }
 """
@@ -2011,7 +2042,8 @@ class SetupDialog(tk.Toplevel):
         super().__init__(app)
         self.app = app
         self.title("Set up online orders")
-        self.geometry("760x680")
+        self.geometry(f"760x{min(680, self.winfo_screenheight() - 120)}")
+        self.minsize(600, 420)
         self.transient(app)
         store = app.data["store"]
         fb = dict(store.get("firebase") or {})
@@ -2049,15 +2081,17 @@ class SetupDialog(tk.Toplevel):
         self.acc_lbl = ttk.Label(ab, text="", style="Muted.TLabel")
         self.acc_lbl.pack(side="left", padx=6)
 
-        ttk.Label(f, text="Step 3: Database rules", style="Title.TLabel").grid(row=7, column=0, sticky="w", pady=(10, 0))
+        r3 = ttk.Frame(f)
+        r3.grid(row=7, column=0, sticky="ew", pady=(10, 0))
+        ttk.Label(r3, text="Step 3: Database rules", style="Title.TLabel").pack(side="left")
+        self.copy_btn = ttk.Button(r3, text="📋 Copy rules", command=self.copy_rules)
+        self.copy_btn.pack(side="left", padx=12)
         ttk.Label(f, text="Copy these and paste them in Firebase console → Databases & Storage → Firestore → Rules "
                           "(replace everything), then click Publish.", style="Muted.TLabel",
                   wraplength=700).grid(row=8, column=0, sticky="w")
-        self.rules = tk.Text(f, height=8, font=("Consolas", 9), relief="solid", borderwidth=1)
+        self.rules = tk.Text(f, height=5, font=("Consolas", 9), relief="solid", borderwidth=1)
         self.rules.grid(row=9, column=0, sticky="nsew", pady=6)
         f.rowconfigure(9, weight=1)
-        self.copy_btn = ttk.Button(f, text="📋 Copy rules", command=self.copy_rules)
-        self.copy_btn.grid(row=10, column=0, sticky="w")
 
         self.v_on = tk.BooleanVar(value=bool(store.get("accounts_enabled")))
         ttk.Checkbutton(f, text="Turn on accounts & online orders on my website (takes effect when you Publish)",
@@ -2169,6 +2203,7 @@ STORE_FIELDS = {
     "currency_symbol": "currency symbol", "currency_code": "currency code", "paypal_me": "PayPal.me",
     "links": "links", "accounts_enabled": "online orders", "firebase": "Firebase setup",
     "logo": "logo", "icon": "small logo", "catalog_mode": "catalog only", "catalog_show_prices": "show prices",
+    "chat_enabled": "chat button", "chat_email_alerts": "chat emails",
 }
 
 
@@ -2779,7 +2814,22 @@ class StoreEditor(ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.
                             "email button instead (needs your contact email). Untick to sell again; "
                             "your payment settings are kept.",
                   style="Muted.TLabel", wraplength=900, justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.v_chat = tk.BooleanVar(value=bool(s.get("chat_enabled")))
+        self.v_chat_email = tk.BooleanVar(value=s.get("chat_email_alerts", True) is not False)
+        ttk.Checkbutton(cat, text="💬 Chat button on the website", variable=self.v_chat,
+                        command=self.chat_changed).grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(cat, text="Email me when someone writes", variable=self.v_chat_email,
+                        command=self.chat_changed).grid(row=2, column=1, sticky="w", padx=(20, 0), pady=(8, 0))
+        ttk.Label(cat, text="Customers sign in to chat with you. You answer in the Shop admin app or the admin page "
+                            "(Chats tab). Needs Online orders set up and the latest database rules (Online orders → 📋 Copy rules).",
+                  style="Muted.TLabel", wraplength=900, justify="left").grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))
         self.catalog_changed(initial=True)
+
+    def chat_changed(self):
+        s = self.data["store"]
+        s["chat_enabled"] = self.v_chat.get()
+        s["chat_email_alerts"] = self.v_chat_email.get()
+        self.mark_dirty()
 
     def catalog_changed(self, initial=False):
         self.cat_prices_chk.config(state="normal" if self.v_catalog.get() else "disabled")

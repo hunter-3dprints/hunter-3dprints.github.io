@@ -76,6 +76,7 @@ async function start() {
     // No owner account to check against: the GitHub key is what protects the other pages.
     $("loading").hidden = true;
     document.querySelector('#admin-tabs [data-view="orders"]').hidden = true;
+    document.querySelector('#admin-tabs [data-view="chats"]').hidden = true;
     $("sign-out").hidden = true;
     showNav(true);
     if (!location.hash || location.hash === "#orders") location.hash = "#items";
@@ -100,10 +101,12 @@ async function start() {
     if (u && !isOwner) $("no-email").textContent = u.email;
     if (!isOwner) {
       document.querySelectorAll(".view, #gh-connect").forEach((v) => (v.hidden = true));
+      stopChats();
       return;
     }
     route();
     loadOrders();
+    startChats();
   });
 }
 
@@ -130,24 +133,26 @@ function showNav(on) {
 }
 
 // ----- simple page switching (#orders / #items / #timelapses / #downloads / #settings) -----
-const VIEWS = ["orders", "items", "timelapses", "downloads", "settings"];
+const VIEWS = ["orders", "chats", "items", "timelapses", "downloads", "settings"];
+const FIREBASE_VIEWS = ["orders", "chats"];   // these don't need the GitHub key
 let currentView = "";
 
 function route() {
   if ($("admin-tabs").hidden) return;
   let view = location.hash.replace("#", "") || (ordersOn() ? "orders" : "items");
   if (!VIEWS.includes(view)) view = ordersOn() ? "orders" : "items";
-  if (view === "orders" && !ordersOn()) view = "items";
+  if (FIREBASE_VIEWS.includes(view) && !ordersOn()) view = "items";
   if (view !== currentView) {
     window.scrollTo(0, 0);
     if (currentView) { closeAllForms(); formState = false; }
   }
   currentView = view;
-  const needsGitHub = view !== "orders";
+  const needsGitHub = !FIREBASE_VIEWS.includes(view);
   const connected = !!items.token;
   for (const v of VIEWS) $(v + "-view").hidden = v !== view || (needsGitHub && !connected);
   $("gh-connect").hidden = !needsGitHub || connected;
   document.querySelectorAll("#admin-tabs [data-view]").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
+  if (view === "chats") renderChats();
   if (!needsGitHub) return;
   if (!connected) {
     $("gh-repo").value = items.repo || guessRepo();
@@ -163,7 +168,243 @@ function renderView(view = currentView) {
   else if (view === "timelapses") renderTimelapses();
   else if (view === "downloads") renderDownloads();
   else if (view === "settings") fillSettings();
+  else if (view === "chats") renderChats();
 }
+
+// ===================================================================
+// CHATS with customers (live while the page / app is open)
+// Each conversation has a subject. Folders: Inbox (waiting for your reply), Answered, Archived.
+// ===================================================================
+let chats = [];
+let chatsLoaded = false;
+let stopAllChats = null;
+let chatOpen = null;        // id of the open conversation, or "new" when writing a new one
+let newChat = null;         // { uid, email, name, subject } for a new conversation you start
+let stopThread = null;
+let thread = [];
+let chatFolder = "inbox";
+
+const FOLDERS = {
+  inbox: (c) => !c.archived && (c.last_from !== "owner" || c.unread_owner),
+  answered: (c) => !c.archived && c.last_from === "owner" && !c.unread_owner,
+  archived: (c) => !!c.archived,
+  all: () => true,
+};
+
+function startChats() {
+  if (stopAllChats) return;
+  stopAllChats = backend.watchAllChats((list) => {
+    chats = list;
+    chatsLoaded = true;
+    showMsg($("c-msg"), "");
+    const unread = chats.filter((c) => c.unread_owner).length;
+    $("chat-count").textContent = unread;
+    $("chat-count").hidden = !unread;
+    if (currentView === "chats") renderChats();
+    if (chatOpen && document.visibilityState === "visible" && chats.find((c) => c.id === chatOpen)?.unread_owner) {
+      backend.updateChat(chatOpen, { unread_owner: false }).catch(() => {});
+    }
+  }, (e) => {
+    showMsg($("c-msg"), e.code === "permission-denied"
+      ? "Chats need the new database rules. In the Store Editor open Online orders, click 📋 Copy rules, and paste them in Firebase (Firestore → Rules → Publish)."
+      : "Couldn't load chats: " + backend.friendlyError(e));
+    stopAllChats = null;
+  });
+}
+
+function stopChats() {
+  if (stopAllChats) stopAllChats();
+  stopAllChats = null;
+  closeChat();
+}
+
+function ago(d) {
+  if (!d) return "";
+  const s = (Date.now() - d.getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  if (s < 7 * 86400) return Math.floor(s / 86400) + " d ago";
+  return d.toLocaleDateString();
+}
+
+const chatName = (c) => c.name || c.email || "Customer";
+const chatSubject = (c) => c.subject || "Chat";
+
+function renderChats() {
+  if (chatOpen) return renderThread();
+  $("c-list-wrap").hidden = false;
+  $("c-convo").hidden = true;
+  for (const b of document.querySelectorAll("#c-folders .chip")) {
+    const n = chats.filter(FOLDERS[b.dataset.f]).length;
+    b.classList.toggle("active", b.dataset.f === chatFolder);
+    b.querySelector("span").textContent = b.dataset.f === "all" || !n ? "" : ` (${n})`;
+  }
+  if (!chatsLoaded) {
+    if ($("c-msg").hidden) showMsg($("c-msg"), "Loading chats…");
+    $("c-list").innerHTML = "";
+    return;
+  }
+  const list = chats.filter(FOLDERS[chatFolder]);
+  const empty = {
+    inbox: chats.length ? "Nothing waiting for a reply. 🎉" : "No chats yet.",
+    answered: "No answered conversations.",
+    archived: "Nothing archived. Open a conversation and click 📁 Archive to file it here.",
+    all: "No chats yet.",
+  }[chatFolder];
+  $("c-list").innerHTML = list.map((c) => `
+    <button type="button" class="c-row${c.unread_owner ? " unread" : ""}" data-id="${esc(c.id)}">
+      <span class="c-avatar">${esc(chatName(c).trim().charAt(0).toUpperCase() || "?")}</span>
+      <span class="c-info"><b>${esc(chatName(c))}</b><span class="c-subj">${esc(chatSubject(c))}</span>
+        <span class="note">${c.last_from === "owner" ? "You: " : ""}${esc(c.last_text || "")}</span></span>
+      <span class="c-when">${esc(ago(c.updated))}${c.unread_owner ? `<i class="c-new">New</i>` : ""}${c.archived && chatFolder === "all" ? `<i class="c-tag">Archived</i>` : ""}</span>
+    </button>`).join("") ||
+    `<p class="empty">${empty}${store.chat_enabled ? "" : " Turn on the chat button in ⚙️ Settings so customers can write to you."}</p>`;
+}
+
+$("c-folders").addEventListener("click", (e) => {
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  chatFolder = b.dataset.f;
+  renderChats();
+});
+
+$("c-list").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-id]");
+  if (row) openChat(row.dataset.id);
+});
+
+function openChat(id) {
+  closeChat();
+  chatOpen = id;
+  thread = [];
+  formOpened();
+  stopThread = backend.watchMessages(id, (list) => { thread = list; renderThread(); },
+    (e) => showMsg($("c-error"), backend.friendlyError(e)));
+  if (chats.find((c) => c.id === id)?.unread_owner) backend.updateChat(id, { unread_owner: false }).catch(() => {});
+  showMsg($("c-error"), "");
+  renderThread();
+  window.scrollTo(0, 0);
+}
+
+// Start a new conversation with a customer (from an order)
+function messageCustomer(o) {
+  if (!o.uid) return toast("This order has no customer account to message.", true);
+  location.hash = "#chats";
+  route();
+  const subject = "Your order " + shortId(o.id);
+  const old = chats.find((c) => c.uid === o.uid && c.subject === subject);
+  if (old) return openChat(old.id);
+  closeChat();
+  chatOpen = "new";
+  newChat = { uid: o.uid, email: o.email || "", name: o.name || "", subject };
+  thread = [];
+  formOpened();
+  showMsg($("c-error"), "");
+  $("c-subject-input").value = subject;
+  renderThread();
+  $("c-input").focus();
+  window.scrollTo(0, 0);
+}
+
+function closeChat() {
+  if (stopThread) stopThread();
+  stopThread = null;
+  chatOpen = null;
+  newChat = null;
+  thread = [];
+}
+
+function renderThread() {
+  const isNew = chatOpen === "new";
+  const c = isNew ? newChat : chats.find((x) => x.id === chatOpen) || {};
+  $("c-list-wrap").hidden = true;
+  $("c-convo").hidden = false;
+  $("c-name").textContent = chatName(c);
+  $("c-subject").textContent = isNew ? "" : chatSubject(c);
+  $("c-subject").hidden = isNew;
+  $("c-subject-row").hidden = !isNew;
+  $("c-who").innerHTML = c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : "";
+  $("c-archive").hidden = $("c-delete").hidden = isNew;
+  $("c-archive").textContent = c.archived ? "📥 Move back to inbox" : "📁 Archive";
+  const box = $("c-thread");
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = thread.map((m) => `
+    <div class="c-msg ${m.from === "owner" ? "mine" : "theirs"}${m.sending ? " sending" : ""}">
+      <p>${esc(m.text).replace(/https?:\/\/[^\s<]+[^\s<.,!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</p>
+      <time>${m.sending ? "Sending…" : esc(m.at ? m.at.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "")}</time>
+    </div>`).join("") || `<p class="note">${isNew ? "Write the first message below. The customer sees it in their Messages." : "No messages."}</p>`;
+  if (atBottom || !box.dataset.shown) box.scrollTop = box.scrollHeight;
+  box.dataset.shown = "1";
+}
+
+function backToList() {
+  closeChat();
+  formClosed();
+  $("c-thread").dataset.shown = "";
+  renderChats();
+}
+$("c-back").addEventListener("click", backToList);
+
+async function sendReply() {
+  const text = $("c-input").value.trim();
+  if (!text || !chatOpen) return;
+  $("c-input").value = "";
+  showMsg($("c-error"), "");
+  try {
+    if (chatOpen === "new") {
+      const { uid, email, name } = newChat;
+      const subject = $("c-subject-input").value.trim() || "Message from " + (store.name || "the shop");
+      const id = await backend.startChat(uid, "owner", text, { subject, email, ...(name ? { name } : {}) });
+      openChat(id);
+    } else {
+      await backend.sendChat(chatOpen, "owner", text);
+    }
+  } catch (e) {
+    $("c-input").value = text;
+    showMsg($("c-error"), "Couldn't send: " + backend.friendlyError(e));
+  }
+}
+$("c-form").addEventListener("submit", (e) => { e.preventDefault(); sendReply(); });
+$("c-input").addEventListener("keydown", (e) => {
+  // Enter sends on a computer; on a phone Enter makes a new line (use the Send button)
+  if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); sendReply(); }
+});
+
+$("c-archive").addEventListener("click", async () => {
+  const c = chats.find((x) => x.id === chatOpen);
+  if (!c) return;
+  try {
+    await backend.updateChat(c.id, { archived: !c.archived, unread_owner: false });
+    toast(c.archived ? "Moved back to the inbox" : "Archived");
+    backToList();
+  } catch (e) {
+    showMsg($("c-error"), "Couldn't change it: " + backend.friendlyError(e));
+  }
+});
+
+$("c-delete").addEventListener("click", async () => {
+  const c = chats.find((x) => x.id === chatOpen);
+  if (!c || !confirm(`Delete the whole conversation "${chatSubject(c)}" with ${chatName(c)}? This can't be undone.`)) return;
+  const id = chatOpen;
+  try {
+    closeChat();
+    await backend.deleteChat(id);
+    formClosed();
+    $("c-thread").dataset.shown = "";
+    toast("Conversation deleted");
+    renderChats();
+  } catch (e) {
+    showMsg($("c-error"), "Couldn't delete: " + backend.friendlyError(e));
+  }
+});
+
+// When the app comes back to the front, clear the "new" mark on the open conversation
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && chatOpen && chats.find((c) => c.id === chatOpen)?.unread_owner) {
+    backend.updateChat(chatOpen, { unread_owner: false }).catch(() => {});
+  }
+});
 
 // ===================================================================
 // ORDERS
@@ -275,6 +516,7 @@ function orderDetails(o, sym) {
       ${st === "approved" ? btn("paid", "💰 Mark paid", "btn-primary") : ""}
       ${st === "paid" ? btn("shipped", "📦 Mark shipped", "btn-primary") : ""}
       ${st === "pending" || st === "approved" ? btn("decline", "✖ Decline") : ""}
+      ${o.uid && store.chat_enabled ? btn("message", "💬 Message customer") : ""}
       <a class="btn btn-small" href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order " + shortId(o.id))}">✉ Email customer</a>
       ${btn("delete", "🗑 Delete", "btn-danger")}
     </div>
@@ -322,6 +564,8 @@ $("o-list").addEventListener("click", async (e) => {
   } else if (act === "decline") {
     const reason = prompt("Decline this order? Optional message to the customer (why):", "");
     if (reason !== null) setOrder(o, { status: "declined", seller_message: reason.trim() }, "declined");
+  } else if (act === "message") {
+    messageCustomer(o);
   } else if (act === "delete") {
     if (!confirm(`Permanently delete order ${shortId(o.id)}? This can't be undone, and the customer won't see it anymore.`)) return;
     try {
@@ -694,6 +938,7 @@ function closeForm() {
 }
 
 function closeAllForms() {
+  closeChat();
   items.editing = null;
   tl.editing = null;
   dls.editing = null;
@@ -1429,6 +1674,8 @@ function fillSettings() {
   updateCatalogBox();
   $("st-links").innerHTML = "";
   (s.links || []).forEach((l) => addLinkRow(l.label, l.url));
+  $("st-chat").checked = !!s.chat_enabled;
+  $("st-chat-email").checked = s.chat_email_alerts !== false;
   st.logo = st.icon = null;
   st.removed = {};
   showLogos();
@@ -1552,6 +1799,7 @@ $("st-form").addEventListener("submit", async (e) => {
     contact_email: $("st-email").value.trim(), currency_symbol: $("st-sym").value.trim(),
     currency_code: code, paypal_me: $("st-paypal").value.trim(), links,
     catalog_mode: $("st-catalog").checked, catalog_show_prices: $("st-prices").checked,
+    chat_enabled: $("st-chat").checked, chat_email_alerts: $("st-chat-email").checked,
   };
   const newFiles = [];
   if (st.logo) { fields.logo = "images/logo.png"; newFiles.push({ path: fields.logo, base64: st.logo.base64 }); }

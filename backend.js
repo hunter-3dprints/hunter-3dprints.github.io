@@ -1,4 +1,4 @@
-// Connects the store to Firebase (accounts + orders).
+// Connects the store to Firebase (accounts, orders and chat).
 // Only loaded when online orders are switched on in the Store Editor.
 // You normally never need to edit this file.
 
@@ -11,6 +11,7 @@ let auth, db;
 let currentUser = null;
 
 export function init(config) {
+  if (auth) return;                 // already connected (the shop page and the chat both use this)
   const app = initializeApp({
     apiKey: config.apiKey,
     authDomain: config.authDomain,
@@ -91,6 +92,78 @@ export async function updateOrder(id, fields) {
 
 export async function deleteOrder(id) {
   await F.deleteDoc(F.doc(db, "orders", id));
+}
+
+// ----- Chat. Each conversation is chats/{id} (it has the customer's uid and a subject) + its messages.
+// Older chats used the customer's uid as the id; those keep working.
+const asDate = (v) => v?.toDate?.() || null;
+const chatOut = (id, c) => ({ ...c, id, updated: asDate(c.updated), alerted: asDate(c.alerted) });
+const byNewest = (a, b) => (b.updated?.getTime() || 0) - (a.updated?.getTime() || 0);
+
+export const me = () => (currentUser ? { uid: currentUser.uid, email: currentUser.email } : null);
+
+// A customer's own conversations, newest first. Calls cb([chats]) now and on every change.
+export function watchMyChats(uid, cb, onError) {
+  const q = F.query(F.collection(db, "chats"), F.where("uid", "==", uid));
+  return F.onSnapshot(q, (snap) => cb(snap.docs.map((d) => chatOut(d.id, d.data({ serverTimestamps: "estimate" }))).sort(byNewest)), onError);
+}
+
+// Calls cb([messages]) (oldest first) now and on every new message.
+export function watchMessages(chatId, cb, onError) {
+  const q = F.query(F.collection(db, "chats", chatId, "messages"), F.orderBy("at"));
+  return F.onSnapshot(q, (snap) => cb(snap.docs.map((d) => {
+    const m = d.data({ serverTimestamps: "estimate" });
+    return { ...m, id: d.id, at: asDate(m.at), sending: d.metadata.hasPendingWrites };
+  })), onError);
+}
+
+const summary = (from, text) => ({
+  updated: F.serverTimestamp(),
+  last_text: text.slice(0, 140),
+  last_from: from,
+  unread_owner: from === "customer",
+  unread_customer: from === "owner",
+  archived: false,                       // a new message brings an archived conversation back to the inbox
+});
+
+// Starts a new conversation and returns its id. uid = the customer it is with.
+// info = { subject, email, name }
+export async function startChat(uid, from, text, info = {}) {
+  const ref = F.doc(F.collection(db, "chats"));
+  const batch = F.writeBatch(db);
+  batch.set(ref, { ...info, uid, ...summary(from, text) });
+  batch.set(F.doc(F.collection(ref, "messages")), { from, text, at: F.serverTimestamp() });
+  await batch.commit();
+  return ref.id;
+}
+
+// from = "customer" or "owner". info = extra chat fields (the customer's name/email).
+export async function sendChat(chatId, from, text, info = {}) {
+  const batch = F.writeBatch(db);
+  batch.set(F.doc(F.collection(db, "chats", chatId, "messages")), { from, text, at: F.serverTimestamp() });
+  batch.set(F.doc(db, "chats", chatId), { ...info, ...summary(from, text) }, { merge: true });
+  await batch.commit();
+}
+
+export async function updateChat(chatId, fields) {
+  await F.updateDoc(F.doc(db, "chats", chatId), fields);
+}
+export const chatTimestamp = () => F.serverTimestamp();
+
+// Owner only: every conversation, newest first
+export function watchAllChats(cb, onError) {
+  const q = F.query(F.collection(db, "chats"), F.orderBy("updated", "desc"));
+  return F.onSnapshot(q, (snap) => cb(snap.docs.map((d) => chatOut(d.id, d.data({ serverTimestamps: "estimate" })))), onError);
+}
+
+export async function deleteChat(chatId) {
+  const snap = await F.getDocs(F.collection(db, "chats", chatId, "messages"));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const batch = F.writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+  await F.deleteDoc(F.doc(db, "chats", chatId));
 }
 
 // Turns Firebase error codes into plain English

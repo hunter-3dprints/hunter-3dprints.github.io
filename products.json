@@ -25,7 +25,9 @@
       "y": 0,
       "w": 0.75,
       "h": 1
-    }
+    },
+    "chat_enabled": true,
+    "chat_email_alerts": true
   },
   "products": [
     {

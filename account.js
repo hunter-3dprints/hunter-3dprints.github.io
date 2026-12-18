@@ -156,10 +156,20 @@ async function start() {
       location.href = "index.html#checkout";
       return;
     }
+    if (next === "chat") {
+      location.href = (sessionStorage.getItem("chat-return") || "index.html") + "#chat";
+      return;
+    }
     $("auth").hidden = true;
     $("me").hidden = false;
     $("me-email").textContent = u.email;
-    loadOrders();
+    $("orders-wrap").hidden = !!store.catalog_mode;   // no ordering in catalog mode
+    if (store.catalog_mode) {
+      $("p-title").textContent = "Your details";
+      $("p-note").textContent = "Your name is shown with your messages.";
+      $("p-address-row").hidden = true;
+    }
+    if (!store.catalog_mode) loadOrders();
     loadProfile();
   });
 

@@ -28,6 +28,7 @@
   <!-- Sections: a row of tabs on a computer, a bar at the bottom on a phone -->
   <nav class="admin-tabs" id="admin-tabs" hidden>
     <a href="#orders" data-view="orders"><i>📋</i><span>Orders</span><b id="pending-count" class="count" hidden></b></a>
+    <a href="#chats" data-view="chats"><i>💬</i><span>Chats</span><b id="chat-count" class="count" hidden></b></a>
     <a href="#items" data-view="items"><i>🛍️</i><span>Items</span></a>
     <a href="#timelapses" data-view="timelapses"><i>🎬</i><span>Timelapses</span></a>
     <a href="#downloads" data-view="downloads"><i>⬇️</i><span>Downloads</span></a>
@@ -70,6 +71,40 @@
       </div>
       <p id="o-msg" class="note" hidden></p>
       <div id="o-list"></div>
+    </section>
+
+    <!-- ================= Chats with customers ================= -->
+    <section id="chats-view" class="view" hidden>
+      <div id="c-list-wrap">
+        <div class="admin-head"><h2>Chats</h2></div>
+        <div class="filters" id="c-folders">
+          <button class="chip active" data-f="inbox">📥 Inbox<span></span></button>
+          <button class="chip" data-f="answered">✅ Answered<span></span></button>
+          <button class="chip" data-f="archived">📁 Archived<span></span></button>
+          <button class="chip" data-f="all">All<span></span></button>
+        </div>
+        <p id="c-msg" class="note" hidden></p>
+        <div id="c-list"></div>
+      </div>
+      <div id="c-convo" hidden>
+        <div class="admin-head">
+          <h2 id="c-name">Chat</h2>
+          <button type="button" class="btn btn-small form-back" id="c-back">← Back</button>
+        </div>
+        <p class="c-subject" id="c-subject"></p>
+        <label class="field c-subject-row" id="c-subject-row" hidden><span>Subject</span><input id="c-subject-input" maxlength="120"></label>
+        <p class="note c-who" id="c-who"></p>
+        <div class="c-thread" id="c-thread"></div>
+        <form class="c-form" id="c-form">
+          <textarea id="c-input" rows="2" maxlength="2000" placeholder="Write a reply…" aria-label="Reply"></textarea>
+          <button class="btn btn-primary" type="submit">Send</button>
+        </form>
+        <p id="c-error" class="error" hidden></p>
+        <div class="c-actions">
+          <button type="button" class="btn btn-small btn-outline" id="c-archive">📁 Archive</button>
+          <button type="button" class="btn btn-small btn-outline" id="c-delete">🗑 Delete this conversation</button>
+        </div>
+      </div>
     </section>
 
     <!-- Connect to GitHub (one time per device) -->
@@ -277,6 +312,11 @@
           <legend>Selling</legend>
           <label class="check"><input type="checkbox" id="st-catalog"> Catalog only (show items, but no buying)</label>
           <label class="check"><input type="checkbox" id="st-prices"> Show prices</label>
+        </fieldset>
+        <fieldset class="box">
+          <legend>Chat</legend>
+          <label class="check"><input type="checkbox" id="st-chat"> Show a 💬 Chat button on the website (customers sign in to chat)</label>
+          <label class="check"><input type="checkbox" id="st-chat-email"> Email me when someone writes (to the contact email above)</label>
           <p class="note">Catalog only hides the cart, Buy/PayPal buttons and sign-in. Items get an “Ask about this item” email button instead.</p>
         </fieldset>
 

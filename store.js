@@ -519,13 +519,14 @@
       console.error("Online orders unavailable:", err);
       return; // fall back to PayPal / email buttons
     }
+    $("nav-account").hidden = false;           // accounts work in catalog mode too (for messages)
+    if (catalog()) return;                      // ...but there's no cart
     ordersOn = true;
     $("cart-btn").hidden = false;
-    $("nav-account").hidden = false;
     renderCartCount();
     backend.onUser((u) => {
       user = u;
-      $("nav-account").textContent = u ? "My account" : "Sign in";
+      if (!document.querySelector("#nav-account .nav-badge")) $("nav-account").textContent = u ? "My account" : "Sign in";
       if (location.hash === "#checkout" && u) {
         history.replaceState(null, "", location.pathname);
         openCheckout();
@@ -603,7 +604,7 @@
       renderFilters();
       renderGrid();
       renderTimelapses();
-      if (!catalog() && store.accounts_enabled && store.firebase && store.firebase.apiKey) enableOrders();
+      if (store.accounts_enabled && store.firebase && store.firebase.apiKey) enableOrders();
 
       // Open a product directly from a shared link like  yoursite/#item-dragon
       const m = location.hash.match(/^#item-(.+)$/);

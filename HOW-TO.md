@@ -14,6 +14,7 @@
 | `downloads.html`, `downloads.js` | The Downloads page. |
 | `downloads/` | Files you share on the Downloads page (created when you add the first one). |
 | `account.html`, `account.js`, `backend.js` | Customer accounts & orders (only active once you turn them on). |
+| `chat.js` | The 💬 Chat button on your website (only shows once you turn chat on). |
 | `admin.html`, `admin.js`, `admin.css` | Your private admin page / phone app (orders, items, timelapses, downloads, settings). |
 | `admin.webmanifest`, `admin-sw.js`, `images/app-icon-*.png` | Let the admin page install as an app on your phone. |
 | `store_editor.pyw` | Source code for the editor (only needed if you want to change the program). |
@@ -83,8 +84,9 @@ Use **▲ Move up / ▼ Move down** to change the order items appear in the shop
 To turn the shop into a catalog, go to **Store settings → Selling**, tick **Catalog only**, and click Publish.
 
 - Items still show their photos, description, **price** (untick **Show prices** to hide them) and **colors/choices**, which are listed as text, e.g. "Color: red, black, blue".
-- The cart, sign-in, Buy/PayPal buttons and "order by email" links are hidden. Each item gets an **✉ Ask about this item** button that emails you (it needs your contact email).
+- The cart, Buy/PayPal buttons and "order by email" links are hidden. Each item gets an **✉ Ask about this item** button that emails you (it needs your contact email).
 - The menu says **Catalog** instead of Shop.
+- If customer accounts are set up, people can still **sign in or make an account** (the **Sign in** link in the menu), so they can message you. Their account page shows their messages and name; the orders and shipping address are hidden.
 - Coming soon / Sold out badges still show.
 - To sell again, untick it and Publish. Your PayPal and online-order settings are kept.
 
@@ -192,6 +194,23 @@ The editor stays signed in to your owner account between launches. Check the **O
 - **Matching payments:** customers are asked to put their order number (e.g. `#4EE29F`) in the PayPal note, so you can match payments to orders.
 - **Turning it off:** untick the box in **⚙ Set up online orders** and Publish. The shop goes back to PayPal/email buttons, and your past orders stay in Firebase.
 - **Password resets:** customers can click "Forgot your password?". Firebase emails them a reset link.
+
+## Chat with customers
+Your website can show a **💬 Chat** button in the bottom corner of every page. Customers sign in (or make a free account) and send you messages; you answer in the **Chats** tab of the Shop admin app or the admin page. Replies show up live.
+
+**Inboxes:** it works like email. Each conversation has a **subject** (e.g. "Custom dragon in purple"), and a customer can have several.
+- **Customers** see their inbox when they click 💬 Chat, and under **💬 Messages** on their **My account** page. Conversations with a new reply say **New reply**, and the menu link shows a green number.
+- **You** get folders in the Chats tab: **📥 Inbox** (waiting for your reply), **✅ Answered** (you replied last), **📁 Archived** (ones you filed away with the 📁 Archive button) and **All**. If a customer writes in an archived conversation, it comes back to your Inbox.
+- **Starting one yourself:** open an order in the Orders tab and click **💬 Message customer**. It starts a conversation called "Your order #…" that the customer sees in their inbox.
+
+**Turning it on (once):**
+1. It needs **Customer accounts** set up (see above).
+2. Update your database rules: in the Store Editor open **Online orders**, click **📋 Copy rules**, then in Firebase go to **Firestore → Rules**, select everything, paste, and click **Publish**. (The new rules add chats; your order rules stay the same.) If you pasted rules before the inboxes were added (December 18, 2026), paste them again.
+3. Tick **💬 Chat button on the website** (Store settings → Selling, or ⚙️ Settings in the app), then publish.
+
+**Email alerts:** with **Email me when someone writes** ticked, you get an email at your contact email when a customer starts a conversation or writes in one (at most one every 30 minutes per conversation). The email's subject has the conversation's subject. The emails come from FormSubmit (formsubmit.co), a free service. **The very first time, FormSubmit sends you an "activate" email: click the link in it**, or no alerts will arrive. Check your spam folder if you don't see it.
+
+**Good to know:** the message text passes through FormSubmit for the alert email. In the app you can archive or delete a whole conversation (the buttons at the bottom of it). Customers can't see each other's chats or pretend to be you; the database rules block that.
 
 ## Admin app (manage the shop from your phone)
 
