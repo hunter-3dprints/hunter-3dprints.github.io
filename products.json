@@ -291,6 +291,14 @@
       "youtube": "",
       "product": "alien-keychain",
       "hidden": false
+    },
+    {
+      "title": "santa hat keychain timelapse",
+      "description": "",
+      "video": "videos/santa-hat-keychain-timelapse-1.mp4",
+      "youtube": "",
+      "product": "santa-hat-keychain",
+      "hidden": false
     }
   ],
   "downloads": [
