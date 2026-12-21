@@ -433,3 +433,21 @@ a { color: inherit; }
   .chat-fab b { display: none; }
   .chat-fab { padding: 14px; }
 }
+
+/* Download picture viewer */
+#dl-main-link { cursor: zoom-in; }
+.dl-viewer { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .88); display: flex; align-items: center; justify-content: center; padding: 56px 64px; }
+.dl-viewer[hidden] { display: none; }
+.dl-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }
+.dl-viewer button { position: absolute; border: 0; cursor: pointer; color: #fff; background: rgba(255, 255, 255, .14); border-radius: 50%; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.dl-viewer button:hover, .dl-viewer button:focus-visible { background: rgba(255, 255, 255, .28); }
+.dl-viewer button[hidden] { display: none; }
+.dl-viewer-close { top: 14px; right: 14px; width: 44px; height: 44px; font-size: 22px; }
+.dl-viewer-nav { top: 50%; transform: translateY(-50%); width: 48px; height: 48px; font-size: 34px; padding-bottom: 4px; }
+.dl-viewer-nav.prev { left: 10px; }
+.dl-viewer-nav.next { right: 10px; }
+.dl-viewer-count { position: absolute; bottom: 14px; left: 0; right: 0; margin: 0; text-align: center; color: #ddd; font-size: 14px; }
+@media (max-width: 720px) {
+  .dl-viewer { padding: 60px 10px; }
+  .dl-viewer-nav { top: auto; bottom: 8px; transform: none; }
+}

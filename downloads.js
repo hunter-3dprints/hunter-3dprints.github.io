@@ -273,13 +273,83 @@
     const c = e.target.closest("[data-page]");
     if (c) location.href = c.dataset.page;
   });
+  function pagePics() {
+    const thumbs = [...document.querySelectorAll(".dl-thumbs img")].map((i) => i.getAttribute("src"));
+    return thumbs.length ? thumbs : [$("dl-main-img").getAttribute("src")];
+  }
+  function showPic(i) {
+    const list = pagePics();
+    picIndex = (i + list.length) % list.length;
+    $("dl-main-img").src = list[picIndex];
+    $("dl-main-link").href = list[picIndex];
+    document.querySelectorAll(".dl-thumbs button").forEach((b, n) => b.classList.toggle("active", n === picIndex));
+  }
+  let picIndex = 0;
   $("dl-page").addEventListener("click", (e) => {
     const t = e.target.closest("[data-pic]");
     if (!t) return;
-    const src = t.querySelector("img").getAttribute("src");
-    $("dl-main-img").src = src;
-    $("dl-main-link").href = src;
-    document.querySelectorAll(".dl-thumbs button").forEach((b) => b.classList.toggle("active", b === t));
+    showPic(Number(t.dataset.pic));
+  });
+
+  // ---------- Picture viewer (click the big picture) ----------
+  const viewer = document.createElement("div");
+  viewer.className = "dl-viewer";
+  viewer.hidden = true;
+  viewer.setAttribute("role", "dialog");
+  viewer.setAttribute("aria-modal", "true");
+  viewer.setAttribute("aria-label", "Picture viewer");
+  viewer.innerHTML = `
+    <button type="button" class="dl-viewer-close" data-v="close" aria-label="Close">✕</button>
+    <button type="button" class="dl-viewer-nav prev" data-v="prev" aria-label="Previous picture">‹</button>
+    <img alt="">
+    <button type="button" class="dl-viewer-nav next" data-v="next" aria-label="Next picture">›</button>
+    <p class="dl-viewer-count"></p>`;
+  document.body.appendChild(viewer);
+  function viewerShow() {
+    const list = pagePics();
+    viewer.querySelector("img").src = list[picIndex];
+    viewer.querySelector(".dl-viewer-count").textContent = list.length > 1 ? `${picIndex + 1} / ${list.length}` : "";
+    viewer.querySelectorAll(".dl-viewer-nav").forEach((b) => (b.hidden = list.length < 2));
+  }
+  function openViewer() {
+    viewerShow();
+    viewer.hidden = false;
+    document.body.style.overflow = "hidden";
+    viewer.querySelector(".dl-viewer-close").focus();
+  }
+  function closeViewer() {
+    if (viewer.hidden) return;
+    viewer.hidden = true;
+    document.body.style.overflow = "";
+    const link = $("dl-main-link");
+    if (link) link.focus();
+  }
+  function stepViewer(n) { showPic(picIndex + n); viewerShow(); }
+  $("dl-page").addEventListener("click", (e) => {
+    if (!e.target.closest("#dl-main-link")) return;
+    e.preventDefault();
+    openViewer();
+  });
+  viewer.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-v]");
+    if (b && b.dataset.v === "prev") return stepViewer(-1);
+    if (b && b.dataset.v === "next") return stepViewer(1);
+    if (b || e.target === viewer) closeViewer();   // ✕ or the dark area around the picture
+  });
+  document.addEventListener("keydown", (e) => {
+    if (viewer.hidden) return;
+    if (e.key === "Escape") closeViewer();
+    else if (e.key === "ArrowLeft") stepViewer(-1);
+    else if (e.key === "ArrowRight") stepViewer(1);
+  });
+  // Phone swipe left/right
+  let touchX = null;
+  viewer.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+  viewer.addEventListener("touchend", (e) => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 50 && pagePics().length > 1) stepViewer(dx < 0 ? 1 : -1);
   });
   $("dl-page").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-share]");
