@@ -177,7 +177,7 @@ Share model files, Stream Deck plugins, software setups or anything else on a **
 3. Either:
    - **Choose file…**: any file type, up to 95 MB (GitHub's limit). Put several files in a .zip. Choosing a new version of a file with the same name keeps the same download link.
    - **or a link**, for bigger files or ones hosted elsewhere (Printables, MakerWorld, a GitHub release, Google Drive, Elgato Marketplace…).
-4. Optional: a **Version** (e.g. 1.2.0), a **Picture** (screenshot or render), and a **License** (e.g. "CC BY-NC 4.0").
+4. Optional: a **Version** (e.g. 1.2.0), **Pictures** (screenshots or renders: add as many as you like; the ★ one is the cover on the Downloads page, and the download's own page shows them all with thumbnails to click through), and a **License** (e.g. "CC BY-NC 4.0").
 5. Click **Publish**.
 
 Visitors can filter by category, search, and click **🔗 Copy link** to share a single download. That link jumps straight to it, e.g. `…/downloads.html#dl-obs-scene-switcher`. The "Updated" date changes by itself when you choose a new file or change the version.

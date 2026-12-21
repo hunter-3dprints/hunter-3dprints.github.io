@@ -233,6 +233,11 @@ a { color: inherit; }
                display: grid; place-items: center; min-height: 220px; }
 .dl-page-img img { display: block; width: 100%; height: auto; }
 .dl-page-img .dl-icon { font-size: 5rem; }
+.dl-page-pics { min-width: 0; }
+.dl-thumbs img { width: 72px; height: 54px; }
+.dl-img { position: relative; }
+.dl-count { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: .78rem;
+            font-weight: 700; padding: 3px 9px; border-radius: 999px; }
 .dl-page-info h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); margin: 0 0 14px; letter-spacing: -.02em; line-height: 1.15; }
 .dl-facts { list-style: none; margin: 0 0 6px; padding: 0; border-top: 1px solid var(--line); }
 .dl-facts li { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .95rem; }

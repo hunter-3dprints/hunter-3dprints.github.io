@@ -322,24 +322,100 @@
       "size": 187325,
       "url": "",
       "version": "1",
-      "license": "free for personal use",
-      "image": "images/dl-3d-printer-status-share-1.jpg",
+      "license": "",
+      "image": "images/dl-3d-printer-status-2.jpg",
       "updated": "2026-12-14",
-      "hidden": false
+      "hidden": false,
+      "images": [
+        "images/dl-3d-printer-status-2.jpg",
+        "images/dl-3d-printer-status-1.jpg",
+        "images/dl-3d-printer-status-3.jpg"
+      ]
     },
     {
       "id": "meshingaround",
       "title": "MeshingAround",
-      "category": "Software setups",
-      "description": "MeshingAround is a simplified but powerfull 3d modeling software based around 3d printing.\n\n*THIS IS NOT A SLICER*\n\n## What you can do\n\n- **Start from a template.** Keychains, pet tags, name signs, bookmarks, coasters, plant pots, phone stands, boxes with lids and more. Change the words and it's ready to print.\n- **Build with simple shapes.** Boxes, cylinders, spheres, text, symbols and holes. Drag them into place, and use holes to cut shapes out.\n- **Text in 160+ fonts.** Raise it, press it in, curve it, or wrap it onto a curved part. Stencil fonts make clean cut-out letters.\n- **Print in more than one colour.** Give each part its own filament colour from your own colour library. MeshingAround sends a colour file to Bambu Studio, ready for an AMS.\n- **Split colour.** Cut a part partway up and give the top a new colour, like a white top on a black coaster.\n- **Text or a logo on the bottom.** Print a name, a thank-you or your logo into the first layers, mirrored so it reads right when you flip the print.\n- **Inserts and recesses.** Cut a recess and drop a part into it, so the hole doesn't remove the insert.\n- **Turn a picture into a shape.** Trace a logo, drawing or silhouette into a solid part.\n- **Sculpt with clay.** Push, pull and smooth shapes with brushes, like modelling clay.\n- **Model a real place.** Find your town on a map and turn its buildings, roads and hills into a 3D print.\n- **Fill the plate.** Make a whole plate of copies, spaced safely apart.\n- **Name keychains in bulk.** Paste a list of names and get a plate full of keychains.\n- **Bring in models you already have.** Open STL, 3MF, OBJ and other files to add text, cut holes, or make one spot longer with **Cut & extend**.\n- **Photo to 3D (AI).** Turn photos into a 3D model on a Windows PC with an NVIDIA graphics card.",
+      "category": "Software",
+      "description": "MeshingAround is a free, beginner-friendly 3D design app for making things to print.\nStack simple shapes, add text and pictures, colour them in, and send the result straight to your slicer.\nIt runs on Windows & Android, it's built around Bambu Lab, but does work with the slicer of your choosing.\n\nFeatures:\n- Boxes, cylinders, spheres, cones, text, symbols and more, plus holes that cut into other parts\n- Sketch and clay tools, a sculpt brush, and edit points and faces\n- Cut & extend, to slice a part or stretch one side of it\n- Lock shape, so a part resizes without stretching out of shape\n- Wrap text onto a curved part\n- Parts can sit in a recess without a hole cutting them away\n- Folders in the parts list, plus right-click to copy a part's position, size or both\n- Relief art: turns a photo into a plaque that stays flat at the edge and rises toward the middle, in one colour or several, the way HueForge prints work\n- Layered pictures that stack into a multi-colour print\n- Pictures on the top, bottom or side of a part\n- Graffiti: paint pictures and text onto a model as colour\n- Paint & separate: split a face off and give it its own colour, with the edges fixed for printing\n- Split colour, to change filament partway up a part\n- Text or a logo on the first layer\n- Colours come from your own filament library\n- QR code maker, as a flat code or a keychain with a hole, and you can export it as an image\n- Make many name keychains at once\n- Model a real place from map data\n- Photo to 3D model with AI (Windows with an NVIDIA card)\n- Fill the plate with copies\n- Opens STL, 3MF (with its colours), OBJ, PLY, glTF and GLB\n- Exports STL, and 3MF for multi-colour prints with each colour in its own filament slot\n- Send straight to Bambu Studio on Windows, or to Pocket Slicer on Android\n- Preview print, overhang check, a shadows toggle, and a \"fits the bed\" check\n- Projects save automatically, with undo and history",
       "file": "",
       "size": 0,
-      "url": "https://drive.google.com/file/d/193Ims4-EjDWvpAv8wFT8vjBgUiGQ9a-Q/view?usp=sharing",
-      "version": "3.18",
+      "url": "https://drive.google.com/file/d/16wYLmbDX8yEGTY1bi7BTpdq4l_wt3Uke/view?usp=sharing",
+      "version": "3.30",
       "license": "",
-      "image": "images/dl-meshingaround-6.jpg",
-      "updated": "2026-12-15",
-      "hidden": false
+      "image": "images/dl-meshingaround-14.jpg",
+      "updated": "2026-12-21",
+      "hidden": false,
+      "images": [
+        "images/dl-meshingaround-14.jpg",
+        "images/dl-meshingaround-9.jpg",
+        "images/dl-meshingaround-10.jpg",
+        "images/dl-meshingaround-11.jpg",
+        "images/dl-meshingaround-12.jpg",
+        "images/dl-meshingaround-13.jpg"
+      ]
+    },
+    {
+      "id": "media-converter",
+      "title": "Media Converter",
+      "category": "Software",
+      "description": "Media Converter is a Windows app that converts images, videos and audio between popular formats like JPG, PNG, MP4, GIF and MP3. \nYou drag files in, or right-click them in File Explorer, pick a format, and click Convert. It handles whole folders at once. \nIt keeps animations and photo details, never overwrites files, and can shrink files to fit a size limit like Discord's 10 MB. \nIt has a modern look with dark mode, and comes as an installer\n\nFormats\nImages: PNG, JPG, WebP, BMP, GIF, TIFF, ICO, PDF. It also opens iPhone HEIC/HEIF and AVIF photos.\nVideos: MP4, WebM, MKV, MOV, AVI, or an animated GIF.\nAudio: MP3, WAV, M4A, FLAC, OGG, including pulling the sound out of a video.\nAnimated GIF/WebP to MP4 or WebM video.\n\nGetting files in\n- Drag and drop files or whole folders onto the window.\n- Add files and Add folder buttons. Adding a folder includes its subfolders.\n- Right-click in File Explorer → \"Convert with Media Converter\", for files and folders. Selecting several files puts them all in one window.\n- Mixed batches: images, videos and audio each get their own output format.\n\nOutput control\n- Quality slider. \n- File-size target (\"keep each file under X MB\"). It picks the quality and size for you.\n- Max width: shrinks large images and videos and keeps their shape.\n- Save next to the original or in a folder you choose.\n\nQuality and safety\n- Fast copy: changing only the video format repackages it in seconds, with no quality loss.\n- Keeps animations when converting between GIF, WebP and PNG.\n- Keeps photo details: the date taken, camera info and rotation, plus the file's date.\n- Never overwrites a file. A name that's already taken becomes name (1).jpg.",
+      "file": "",
+      "size": 0,
+      "url": "https://drive.google.com/file/d/1YFYe8-_-gm6evmsRN8B0z102Z_CtgalI/view?usp=sharing",
+      "version": "1.2",
+      "license": "",
+      "image": "images/dl-media-converter-1.jpg",
+      "updated": "2026-12-21",
+      "hidden": false,
+      "images": [
+        "images/dl-media-converter-1.jpg",
+        "images/dl-media-converter-2.jpg",
+        "images/dl-media-converter-3.jpg",
+        "images/dl-media-converter-4.jpg",
+        "images/dl-media-converter-5.jpg",
+        "images/dl-media-converter-6.jpg"
+      ]
+    },
+    {
+      "id": "pocket-slicer",
+      "title": "Pocket Slicer",
+      "category": "Mobile App",
+      "description": "Pocket Slicer is an Android app for the Bambu Lab A1 and A1 mini. It lets you set up, slice and send prints from your phone, with no computer needed. \nIt uses Bambu Studio's own presets, handles multicolor printing with the AMS lite, and sends files over Wi-Fi. It can also start the print and let you know when it's done.\n\nFeatures:\n- Slices right on your phone and works offline\n- Bambu Studio presets for the A1 and A1 mini, for 0.2, 0.4, 0.6 and 0.8 mm nozzles\n- Opens STL, OBJ and 3MF files, including models made of parts in different colors\n- Move, rotate, scale, lay flat, mirror, copy, auto-arrange and cut models\n- Support blockers, tree or normal supports, brim, ironing, vase mode, and your own saved presets\n- Multicolor printing with the AMS lite, by part or by height; it purges into the infill to waste less filament\n- Smooth or traditional timelapse, with a prime tower you can drag\n- Layer-by-layer preview with print time and filament use\n- Sends prints over Wi-Fi, starts them, and shows live status with pause and stop\n- Reads which filaments are loaded in the AMS lite\n- Sends a notification when a print finishes or fails\n- Keeps a list of recent prints you can send again\n- Saves to your phone or microSD card\n\n\"Independent app, not made by Bambu Lab. Starting, pausing and stopping prints needs LAN Only Mode with Developer Mode turned on.\"",
+      "file": "",
+      "size": 0,
+      "url": "https://drive.google.com/file/d/1VQ7uI6BN2l4ilrbezcnEO8dqu1JNzAD6/view?usp=sharing",
+      "version": "1.5",
+      "license": "",
+      "image": "images/dl-pocket-slicer-3.jpg",
+      "updated": "2026-12-21",
+      "hidden": false,
+      "images": [
+        "images/dl-pocket-slicer-3.jpg",
+        "images/dl-pocket-slicer-1.jpg",
+        "images/dl-pocket-slicer-2.jpg"
+      ]
+    },
+    {
+      "id": "meshingaround-android",
+      "title": "MeshingAround (Android)",
+      "category": "Mobile App",
+      "description": "MeshingAround is a free, beginner-friendly 3D design app for making things to print.\nStack simple shapes, add text and pictures, colour them in, and send the result straight to your slicer.\nIt runs on Windows & Android, it's built around Bambu Lab, but does work with the slicer of your choosing.\n\nFeatures:\n- Boxes, cylinders, spheres, cones, text, symbols and more, plus holes that cut into other parts\n- Sketch and clay tools, a sculpt brush, and edit points and faces\n- Cut & extend, to slice a part or stretch one side of it\n- Lock shape, so a part resizes without stretching out of shape\n- Wrap text onto a curved part\n- Parts can sit in a recess without a hole cutting them away\n- Folders in the parts list, plus right-click to copy a part's position, size or both\n- Relief art: turns a photo into a plaque that stays flat at the edge and rises toward the middle, in one colour or several, the way HueForge prints work\n- Layered pictures that stack into a multi-colour print\n- Pictures on the top, bottom or side of a part\n- Graffiti: paint pictures and text onto a model as colour\n- Paint & separate: split a face off and give it its own colour, with the edges fixed for printing\n- Split colour, to change filament partway up a part\n- Text or a logo on the first layer\n- Colours come from your own filament library\n- QR code maker, as a flat code or a keychain with a hole, and you can export it as an image\n- Make many name keychains at once\n- Model a real place from map data\n- Photo to 3D model with AI (Windows with an NVIDIA card)\n- Fill the plate with copies\n- Opens STL, 3MF (with its colours), OBJ, PLY, glTF and GLB\n- Exports STL, and 3MF for multi-colour prints with each colour in its own filament slot\n- Send straight to Bambu Studio on Windows, or to Pocket Slicer on Android\n- Preview print, overhang check, a shadows toggle, and a \"fits the bed\" check\n- Projects save automatically, with undo and history",
+      "file": "",
+      "size": 0,
+      "url": "https://drive.google.com/file/d/1Q2t6gkZo2Fvk5T3A-pcp-W_Bo3oQotxi/view?usp=sharing",
+      "version": "3.30",
+      "license": "",
+      "image": "images/dl-meshingaround-android-6.jpg",
+      "updated": "2026-12-21",
+      "hidden": false,
+      "images": [
+        "images/dl-meshingaround-android-6.jpg",
+        "images/dl-meshingaround-android-1.jpg",
+        "images/dl-meshingaround-android-2.jpg",
+        "images/dl-meshingaround-android-3.jpg",
+        "images/dl-meshingaround-android-4.jpg",
+        "images/dl-meshingaround-android-5.jpg"
+      ]
     }
   ]
 }

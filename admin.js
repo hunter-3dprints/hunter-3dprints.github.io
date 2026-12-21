@@ -1470,7 +1470,13 @@ $("tl-delete").addEventListener("click", async () => {
 // DOWNLOADS
 // ===================================================================
 const DL_CATEGORIES = ["3D models", "Stream Deck plugins", "Software setups"];
-const dls = { editing: null, file: "", size: 0, newFile: null, image: "", newImage: null };
+const dls = { editing: null, file: "", size: 0, newFile: null, photos: [] };  // photos: {path} or {dataUrl, base64} (new)
+
+// A download's pictures. Older downloads have just one, in "image".
+function dlPics(d) {
+  const list = (Array.isArray(d?.images) ? d.images : []).filter(Boolean);
+  return list.length ? list : (d?.image ? [d.image] : []);
+}
 
 function dlType(d) {
   const ext = (d.file || "").split(".").pop().toLowerCase();
@@ -1489,7 +1495,7 @@ function renderDownloads() {
   $("dl-list").innerHTML = list.map((d, i) => `
     <div class="i-row" data-id="${esc(d.id)}">
       <button type="button" class="i-open">
-        ${d.image ? `<img src="${esc(siteUrl(d.image))}" data-path="${esc(d.image)}" alt="" loading="lazy">` : `<span class="i-noimg">📦</span>`}
+        ${dlPics(d)[0] ? `<img src="${esc(siteUrl(dlPics(d)[0]))}" data-path="${esc(dlPics(d)[0])}" alt="" loading="lazy">` : `<span class="i-noimg">📦</span>`}
         <span class="i-info"><b>${esc(d.title || "(no title)")}</b>
           <span class="note">${esc([d.category, dlType(d), niceSize(d.size)].filter(Boolean).join(" · "))}</span></span>
         <span class="i-right">${d.hidden ? `<span class="tag hidden">Hidden</span>` : !d.file && !d.url ? `<span class="tag out">No file</span>` : `<span class="tag">Shown</span>`}</span>
@@ -1524,15 +1530,18 @@ function showDlFile() {
     : dls.file ? `${dls.file.replace(/^downloads\//, "")} (${niceSize(dls.size)})` : "";
   $("dl-file-now").textContent = now || "No file.";
   $("dl-file-remove").hidden = !now;
-  const src = dls.newImage ? dls.newImage.dataUrl : dls.image;
-  $("dl-pic").innerHTML = src ? `<div class="ph"><img src="${esc(dls.newImage ? src : siteUrl(src))}" ${dls.newImage ? "" : `data-path="${esc(src)}"`} alt="">
-      <button type="button" class="ph-del" title="Remove">✕</button></div>` : `<p class="note">No picture.</p>`;
+  $("dl-pic").innerHTML = dls.photos.map((ph, i) => `
+    <div class="ph${i === 0 ? " main" : ""}">
+      <img src="${esc(ph.dataUrl || siteUrl(ph.path))}" ${ph.path ? `data-path="${esc(ph.path)}"` : ""} alt="">
+      ${i === 0 ? `<span class="ph-main">Cover</span>` : `<button type="button" data-ph="main" data-i="${i}" title="Make cover picture">★</button>`}
+      <button type="button" class="ph-del" data-ph="del" data-i="${i}" title="Remove">✕</button>
+    </div>`).join("") || `<p class="note">No pictures.</p>`;
 }
 
 function editDownload(id) {
   const d = id ? items.data.downloads.find((x) => x.id === id) : null;
   dls.editing = d ? d.id : "";
-  Object.assign(dls, { file: d?.file || "", size: d?.size || 0, newFile: null, image: d?.image || "", newImage: null });
+  Object.assign(dls, { file: d?.file || "", size: d?.size || 0, newFile: null, photos: dlPics(d).map((path) => ({ path })) });
   $("dl-form-title").textContent = d ? "Edit download" : "New download";
   $("dl-delete").hidden = !d;
   $("dl-title").value = d?.title || "";
@@ -1571,16 +1580,19 @@ $("dl-file-remove").addEventListener("click", () => {
   showDlFile();
 });
 $("dl-pic-file").addEventListener("change", async (e) => {
-  const f = e.target.files[0];
+  const files = [...e.target.files];
   e.target.value = "";
-  if (!f) return;
-  try { dls.newImage = await preparePhoto(f); } catch { return toast(`Couldn't read ${f.name}. Try a JPG or PNG picture.`, true); }
-  showDlFile();
+  for (const f of files) {
+    try { dls.photos.push(await preparePhoto(f)); } catch { toast(`Couldn't read ${f.name}. Try a JPG or PNG picture.`, true); }
+    showDlFile();
+  }
 });
 $("dl-pic").addEventListener("click", (e) => {
-  if (!e.target.closest(".ph-del")) return;
-  dls.newImage = null;
-  dls.image = "";
+  const b = e.target.closest("[data-ph]");
+  if (!b) return;
+  const i = Number(b.dataset.i);
+  if (b.dataset.ph === "del") dls.photos.splice(i, 1);
+  else dls.photos.unshift(dls.photos.splice(i, 1)[0]);
   showDlFile();
 });
 
@@ -1598,7 +1610,7 @@ $("dl-form").addEventListener("submit", async (e) => {
   const id = dls.editing;
   await saveWith(form, dls.newFile ? "Uploading file…" : "Publishing…", async () => {
     const newFiles = [];
-    let file = dls.file, size = dls.size, image = dls.image;
+    let file = dls.file, size = dls.size;
     const changedFile = !!dls.newFile;
     if (dls.newFile) {
       const f = await readFile(dls.newFile);
@@ -1612,14 +1624,17 @@ $("dl-form").addEventListener("submit", async (e) => {
       size = f.size;
       newFiles.push({ path: file, base64: f.base64 });
     }
-    if (dls.newImage) {
-      image = `images/dl-${slugify(title)}-${Date.now().toString(36)}.jpg`;
-      newFiles.push({ path: image, base64: dls.newImage.base64 });
-    }
+    const stamp = Date.now().toString(36);
+    const images = dls.photos.map((ph, n) => {
+      if (ph.path) return ph.path;
+      const path = `images/dl-${slugify(title)}-${stamp}${n}.jpg`;
+      newFiles.push({ path, base64: ph.base64 });
+      return path;
+    });
     const fields = {
       title, category: $("dl-category").value.trim(), version: $("dl-version").value.trim(),
       description: $("dl-description").value.trim(), file, size: file ? size : 0, url,
-      license: $("dl-license").value.trim(), image, hidden: $("dl-hidden").checked,
+      license: $("dl-license").value.trim(), images, image: images[0] || "", hidden: $("dl-hidden").checked,
     };
     const ok = await publish((data) => {
       if (!id) data.downloads.push({ id: "", ...fields, updated: today() });

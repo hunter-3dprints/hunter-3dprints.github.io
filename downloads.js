@@ -148,13 +148,20 @@
     ].filter(Boolean);
   }
 
+  // A download's pictures. Older downloads have just one, in "image".
+  function pics(d) {
+    const list = (Array.isArray(d.images) ? d.images : []).filter(Boolean);
+    return list.length ? list : (d.image ? [d.image] : []);
+  }
+
   function card(d) {
     const meta = metaLine(d);
+    const cover = pics(d)[0];
     const page = esc(pageUrl(d));
     return `
       <article class="dl-card clickable" id="${esc(anchor(d))}" data-page="${page}">
-        <a class="dl-img" href="${page}" tabindex="-1" aria-hidden="true">${d.image
-          ? `<img src="${esc(d.image)}" alt="" loading="lazy">`
+        <a class="dl-img" href="${page}" tabindex="-1" aria-hidden="true">${cover
+          ? `<img src="${esc(cover)}" alt="" loading="lazy">${pics(d).length > 1 ? `<span class="dl-count">📷 ${pics(d).length}</span>` : ""}`
           : `<span class="dl-icon">${iconFor(d)}</span>`}</a>
         <div class="dl-body">
           ${d.category ? `<p class="dl-cat">${esc(d.category)}</p>` : ""}
@@ -176,12 +183,18 @@
     if (desc) desc.content = summary(d.description, 155);
     $("dl-list-view").hidden = true;
     $("dl-page").hidden = false;
+    const imgs = pics(d);
     $("dl-page").innerHTML = `
       <a class="dl-back" href="downloads.html">← All downloads</a>
       <div class="dl-page-grid">
-        <div class="dl-page-img">${d.image
-          ? `<a href="${esc(d.image)}" target="_blank" rel="noopener"><img src="${esc(d.image)}" alt="${esc(d.title || "")}"></a>`
-          : `<span class="dl-icon" aria-hidden="true">${iconFor(d)}</span>`}</div>
+        <div class="dl-page-pics">
+          <div class="dl-page-img">${imgs.length
+            ? `<a id="dl-main-link" href="${esc(imgs[0])}" target="_blank" rel="noopener"><img id="dl-main-img" src="${esc(imgs[0])}" alt="${esc(d.title || "")}"></a>`
+            : `<span class="dl-icon" aria-hidden="true">${iconFor(d)}</span>`}</div>
+          ${imgs.length > 1 ? `<div class="thumbs dl-thumbs">${imgs.map((src, i) =>
+            `<button type="button" data-pic="${i}" class="${i ? "" : "active"}" aria-label="Picture ${i + 1} of ${imgs.length}">
+               <img src="${esc(src)}" alt="" loading="lazy"></button>`).join("")}</div>` : ""}
+        </div>
         <div class="dl-page-info">
           ${d.category ? `<p class="dl-cat">${esc(d.category)}</p>` : ""}
           <h1>${esc(d.title || "Download")}</h1>
@@ -259,6 +272,14 @@
     if (getSelection().toString()) return;
     const c = e.target.closest("[data-page]");
     if (c) location.href = c.dataset.page;
+  });
+  $("dl-page").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-pic]");
+    if (!t) return;
+    const src = t.querySelector("img").getAttribute("src");
+    $("dl-main-img").src = src;
+    $("dl-main-link").href = src;
+    document.querySelectorAll(".dl-thumbs button").forEach((b) => b.classList.toggle("active", b === t));
   });
   $("dl-page").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-share]");

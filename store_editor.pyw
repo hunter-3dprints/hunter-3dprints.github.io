@@ -1428,15 +1428,23 @@ class DownloadsMixin:
                   style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
         r += 1
 
-        ttk.Label(g, text="Picture").grid(row=r, column=0, sticky="w", pady=(10, 2))
+        ttk.Label(g, text="Pictures").grid(row=r, column=0, sticky="nw", pady=(10, 2))
         pf = ttk.Frame(g)
         pf.grid(row=r, column=1, sticky="w", pady=(10, 2))
-        ttk.Button(pf, text="Choose picture…", command=self.dl_choose_image).pack(side="left")
-        ttk.Button(pf, text="Remove", command=self.dl_remove_image).pack(side="left", padx=6)
-        self.dl_img_lbl = ttk.Label(pf, text="", style="Muted.TLabel")
-        self.dl_img_lbl.pack(side="left", padx=6)
+        self.dl_photo_list = tk.Listbox(pf, height=4, width=30, activestyle="none", exportselection=False)
+        self.dl_photo_list.grid(row=0, column=0, rowspan=3, sticky="nw")
+        self.dl_photo_list.bind("<<ListboxSelect>>", lambda e: self.dl_show_thumb())
+        pb = ttk.Frame(pf)
+        pb.grid(row=0, column=1, sticky="nw", padx=(8, 0))
+        ttk.Button(pb, text="➕ Add pictures…", command=self.dl_choose_image).pack(fill="x")
+        ttk.Button(pb, text="★ Make cover", command=self.dl_image_to_front).pack(fill="x", pady=3)
+        ttk.Button(pb, text="Remove", command=self.dl_remove_image).pack(fill="x")
+        self.dl_thumb_lbl = ttk.Label(pf, text="")
+        self.dl_thumb_lbl.grid(row=0, column=2, rowspan=3, sticky="nw", padx=(10, 0))
+        self.dl_thumb = None
         r += 1
-        ttk.Label(g, text="Optional screenshot or render. Without one, an icon is shown.",
+        ttk.Label(g, text="Optional screenshots or renders. The ★ one is the cover; the download's page shows them all. "
+                          "Without any, an icon is shown.",
                   style="Muted.TLabel", wraplength=330, justify="left").grid(row=r, column=1, sticky="w")
         r += 1
         ttk.Label(g, text="License").grid(row=r, column=0, sticky="w", pady=(10, 2))
@@ -1535,7 +1543,7 @@ class DownloadsMixin:
             self.dl_file_lbl.config(text=f"{os.path.basename(path)}  ({size})")
         else:
             self.dl_file_lbl.config(text="(none)")
-        self.dl_img_lbl.config(text="✓ added" if d.get("image") else "(none)")
+        self.dl_refresh_images()
 
     def dl_changed(self):
         if self.dl_loading or self.dl_current is None:
@@ -1664,28 +1672,84 @@ class DownloadsMixin:
         self.dl_update_row()
         self.mark_dirty()
 
+    @staticmethod
+    def dl_images(d):
+        """A download's pictures. Older downloads have just one, in "image"."""
+        imgs = [x for x in (d.get("images") or []) if x]
+        if not imgs and d.get("image"):
+            imgs = [d["image"]]
+        return imgs
+
+    @staticmethod
+    def dl_set_images(d, imgs):
+        d["images"] = list(imgs)
+        d["image"] = imgs[0] if imgs else ""     # the cover; also keeps older pages/apps working
+
+    def dl_refresh_images(self, select=0):
+        self.dl_photo_list.delete(0, "end")
+        imgs = self.dl_images(self.data["downloads"][self.dl_current]) if self.dl_current is not None else []
+        for k, path in enumerate(imgs):
+            self.dl_photo_list.insert("end", ("★ " if k == 0 else "    ") + os.path.basename(path))
+        if imgs:
+            self.dl_photo_list.selection_set(max(0, min(select, len(imgs) - 1)))
+        self.dl_show_thumb()
+
+    def dl_show_thumb(self):
+        self.dl_thumb_lbl.config(image="", text="")
+        self.dl_thumb = None
+        sel = self.dl_photo_list.curselection()
+        if not HAVE_PIL or self.dl_current is None or not sel:
+            return
+        imgs = self.dl_images(self.data["downloads"][self.dl_current])
+        if sel[0] >= len(imgs):
+            return
+        try:
+            im = Image.open(os.path.join(SITE_DIR, imgs[sel[0]]))
+            im.thumbnail((110, 80))
+            self.dl_thumb = ImageTk.PhotoImage(im)
+            self.dl_thumb_lbl.config(image=self.dl_thumb)
+        except Exception:
+            self.dl_thumb_lbl.config(text="(no preview)")
+
     def dl_choose_image(self):
         if self.dl_current is None:
             return
-        src = filedialog.askopenfilename(title="Choose a picture",
-                                         filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.gif"), ("All files", "*.*")])
-        if not src:
+        files = filedialog.askopenfilenames(title="Choose pictures",
+                                            filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.gif"), ("All files", "*.*")])
+        if not files:
             return
         d = self.data["downloads"][self.dl_current]
+        imgs = self.dl_images(d)
         os.makedirs(IMAGE_DIR, exist_ok=True)
-        try:
-            d["image"] = self.import_photo(src, "dl-" + slugify(d.get("title") or "download"))
-        except Exception as e:
-            messagebox.showerror("Picture", f"Couldn't use that picture:\n{e}")
+        for src in files:
+            try:
+                imgs.append(self.import_photo(src, "dl-" + slugify(d.get("title") or "download")))
+            except Exception as e:
+                messagebox.showerror("Picture", f"Couldn't use {os.path.basename(src)}:\n{e}")
+        self.dl_set_images(d, imgs)
+        self.dl_refresh_images(len(imgs) - 1)
+        self.mark_dirty()
+
+    def dl_image_to_front(self):
+        sel = self.dl_photo_list.curselection()
+        if self.dl_current is None or not sel:
             return
-        self.dl_show_file()
+        d = self.data["downloads"][self.dl_current]
+        imgs = self.dl_images(d)
+        imgs.insert(0, imgs.pop(sel[0]))
+        self.dl_set_images(d, imgs)
+        self.dl_refresh_images(0)
         self.mark_dirty()
 
     def dl_remove_image(self):
-        if self.dl_current is None:
+        sel = self.dl_photo_list.curselection()
+        if self.dl_current is None or not sel:
             return
-        self.data["downloads"][self.dl_current]["image"] = ""
-        self.dl_show_file()
+        d = self.data["downloads"][self.dl_current]
+        imgs = self.dl_images(d)
+        imgs.pop(sel[0])
+        self.dl_set_images(d, imgs)
+        self.dl_refresh_images(sel[0])
         self.mark_dirty()
 
 
@@ -2215,7 +2279,7 @@ TL_FIELDS = {
 }
 DL_FIELDS = {
     "title": "title", "category": "category", "description": "description", "file": "file",
-    "url": "link", "version": "version", "license": "license", "image": "picture", "hidden": "hidden",
+    "url": "link", "version": "version", "license": "license", "image": "cover picture", "images": "pictures", "hidden": "hidden",
     "size": "file size", "updated": "date",
 }
 STORE_FIELDS = {
