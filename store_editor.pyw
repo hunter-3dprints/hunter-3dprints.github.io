@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 import functools
+import hashlib
 import http.server
 import tkinter as tk
 from datetime import datetime
@@ -291,6 +292,41 @@ def merge_store_data(base, ours, theirs):
         if k in base or k in ours or k in theirs:
             out[k] = _merge_list(base.get(k) or [], ours.get(k) or [], theirs.get(k) or [], keyfn)
     return out
+
+
+_ASSET_LINK = re.compile(r'((?:src|href)=")([^"?#:]+\.(?:js|css))(?:\?v=[0-9a-f]*)?(")')
+
+
+def stamp_asset_versions():
+    """Adds ?v=<fingerprint> to each page's own script and style links, so visitors' browsers
+    load the new copy right after a publish instead of a saved old one. The fingerprint only
+    changes when that file changes. Returns how many pages were updated."""
+    changed = 0
+    for name in sorted(os.listdir(SITE_DIR)):
+        if not name.lower().endswith(".html"):
+            continue
+        path = os.path.join(SITE_DIR, name)
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                html = f.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+
+        def stamp(m):
+            target = os.path.join(SITE_DIR, *m.group(2).split("/"))
+            try:
+                with open(target, "rb") as f:
+                    fp = hashlib.sha1(f.read()).hexdigest()[:8]
+            except OSError:
+                return m.group(0)          # not one of our files: leave it alone
+            return f"{m.group(1)}{m.group(2)}?v={fp}{m.group(3)}"
+
+        new = _ASSET_LINK.sub(stamp, html)
+        if new != html:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(new)
+            changed += 1
+    return changed
 
 
 def sync_with_github(log=lambda s: None):
@@ -4223,6 +4259,10 @@ class PublishWindow(tk.Toplevel):
 
     def run(self):
         self.write("Collecting changes…")
+        try:
+            stamp_asset_versions()
+        except Exception as e:             # never let this stop a publish
+            self.write(f"(Couldn't refresh page version tags: {e})")
         git("add", "-A")
         ok, out = git("status", "--porcelain")
         if out.strip():
