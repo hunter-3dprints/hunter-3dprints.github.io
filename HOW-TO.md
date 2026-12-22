@@ -275,6 +275,8 @@ For example, change `--accent: #e8572a;` to a different color code.
 
 **Light / dark mode:** the 🌙/☀️ button in the site's menu switches it. Until a visitor presses it, the site follows their phone or computer setting, and their choice is remembered. The dark colors are in the `html[data-theme="dark"]` block right under the light ones. Black-and-white logos turn white in dark mode automatically; colorful logos are left as they are.
 
+**The Store Editor has a dark mode too:** the 🌙 Dark mode / ☀ Light mode button in its bottom-right corner. It starts out matching your Windows setting and remembers your choice. This only changes the editor, not the website.
+
 ## If you change the editor's code
 Rebuild the .exe from a terminal in this folder:
 ```

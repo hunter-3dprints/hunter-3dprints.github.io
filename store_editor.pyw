@@ -718,7 +718,7 @@ def fill_grouped(tree, rows, closed, empty_names=("(no category)",)):
     with the unnamed group last. A blank sub-group puts the row straight under its parent group.
     With only one group, the list stays flat. `closed` = set of group iids the user folded up."""
     tree.delete(*tree.get_children())
-    tree.tag_configure("group", font=("Segoe UI", 9, "bold"), foreground="#5b554d", background="#f1ede7")
+    tree.tag_configure("group", font=("Segoe UI", 9, "bold"), foreground=PAL["group_fg"], background=PAL["group_bg"])
     tops = []
     for _, path, _, _ in rows:
         if path[0] not in tops:
@@ -1833,8 +1833,8 @@ class OrdersMixin:
                                borderwidth=1, padx=10, pady=8, state="disabled")
         self.odetail.pack(fill="both", expand=True, pady=(8, 6))
         self.odetail.tag_configure("h", font=("Segoe UI", 12, "bold"))
-        self.odetail.tag_configure("warn", foreground="#b42318")
-        self.odetail.tag_configure("muted", foreground="#6b665f")
+        self.odetail.tag_configure("warn", foreground=PAL["warn"])
+        self.odetail.tag_configure("muted", foreground=PAL["muted"])
 
         ab = ttk.Frame(f)
         ab.pack(fill="x")
@@ -3025,7 +3025,7 @@ class FacebookMixin:
         self.fb_tree.column("#0", width=200)
         self.fb_tree.column("added", width=70)
         self.fb_tree.column("fb", width=110)
-        self.fb_tree.tag_configure("todo", foreground="#c4431b")
+        self.fb_tree.tag_configure("todo", foreground=PAL["todo"])
         sb = ttk.Scrollbar(tw, orient="vertical", command=self.fb_tree.yview)
         self.fb_tree.configure(yscrollcommand=sb.set)
         self.fb_tree.pack(side="left", fill="both", expand=True)
@@ -3288,7 +3288,213 @@ class FacebookMixin:
             FacebookPostDialog(self, items, auto=True)
 
 
-class StoreEditor(FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.Tk):
+# ---------------------------------------------------------------------------
+# Light / dark look for the editor
+# ---------------------------------------------------------------------------
+UI_FILE = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "StoreEditor", "editor.json")
+
+LIGHT = {"dark": False, "muted": "#6b665f", "warn": "#b42318", "todo": "#c4431b",
+         "group_fg": "#5b554d", "group_bg": "#f1ede7",
+         "bg": None, "field": "#ffffff", "text": "#000000", "sel": "#cce4f7", "sel_text": "#000000"}
+DARK = {"dark": True, "muted": "#a39d94", "warn": "#ff8a80", "todo": "#ff9a6b",
+        "group_fg": "#d8d2c9", "group_bg": "#34312d",
+        "bg": "#1f1e1c", "panel": "#2a2825", "field": "#2b2926", "text": "#ece8e1",
+        "border": "#4a4640", "hover": "#3a3733", "press": "#46423d",
+        "sel": "#7a3e1d", "sel_text": "#ffffff", "accent": "#f0703a", "disabled": "#7d776f"}
+PAL = dict(LIGHT)
+
+
+def ui_load():
+    try:
+        with open(UI_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def ui_save(cfg):
+    try:
+        os.makedirs(os.path.dirname(UI_FILE), exist_ok=True)
+        with open(UI_FILE, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+    except OSError:
+        pass
+
+
+def windows_uses_dark():
+    """True when Windows itself is set to dark mode for apps."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+    except Exception:
+        return False
+
+
+def dark_title_bar(win, dark):
+    """Makes the window's title bar dark or light (Windows 10/11)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        win.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
+        on = ctypes.c_int(1 if dark else 0)
+        for attr in (20, 19):           # DWMWA_USE_IMMERSIVE_DARK_MODE (new, then older Windows 10)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on)) == 0:
+                break
+        # redraw the frame so the change shows right away
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+    except Exception:
+        pass
+
+
+class ThemeMixin:
+    def theme_init(self):
+        cfg = ui_load()
+        self.theme_dark = cfg["dark"] if isinstance(cfg.get("dark"), bool) else windows_uses_dark()
+        self.bind_class("Toplevel", "<Map>", self._theme_new_window, add="+")
+
+    def toggle_theme(self):
+        self.theme_dark = not self.theme_dark
+        cfg = ui_load()
+        cfg["dark"] = self.theme_dark
+        ui_save(cfg)
+        self.apply_theme()
+
+    def theme_button_text(self):
+        return "☀ Light mode" if self.theme_dark else "🌙 Dark mode"
+
+    def apply_theme(self):
+        PAL.clear()
+        PAL.update(DARK if self.theme_dark else LIGHT)
+        st = ttk.Style(self)
+        names = st.theme_names()
+        if self.theme_dark or "vista" not in names:
+            st.theme_use("clam")
+        else:
+            st.theme_use("vista")
+        self.option_add("*Font", ("Segoe UI", 10))
+        st.configure("Title.TLabel", font=("Segoe UI", 15, "bold"))
+        st.configure("Muted.TLabel", foreground=PAL["muted"])
+        st.configure("Big.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 6))
+        st.configure("Treeview", rowheight=28)
+        if self.theme_dark:
+            self._dark_styles(st)
+        self._theme_widgets(self)
+        dark_title_bar(self, self.theme_dark)
+        for w in self.winfo_children():
+            if isinstance(w, tk.Toplevel):
+                dark_title_bar(w, self.theme_dark)
+        if hasattr(self, "theme_btn"):
+            self.theme_btn.config(text=self.theme_button_text())
+
+    def _dark_styles(self, st):
+        P = PAL
+        st.configure(".", background=P["bg"], foreground=P["text"], fieldbackground=P["field"],
+                     bordercolor=P["border"], lightcolor=P["panel"], darkcolor=P["panel"],
+                     troughcolor=P["bg"], selectbackground=P["sel"], selectforeground=P["sel_text"],
+                     insertcolor=P["text"], focuscolor=P["accent"], arrowcolor=P["text"])
+        st.map(".", foreground=[("disabled", P["disabled"])],
+               background=[("disabled", P["bg"])])
+        st.configure("TButton", background=P["panel"], bordercolor=P["border"], padding=(10, 4))
+        st.map("TButton", background=[("disabled", P["bg"]), ("pressed", P["press"]), ("active", P["hover"])],
+               foreground=[("disabled", P["disabled"])],
+               bordercolor=[("focus", P["accent"])])
+        st.configure("Big.TButton", padding=(14, 6))
+        st.configure("TEntry", fieldbackground=P["field"], foreground=P["text"], insertcolor=P["text"])
+        st.map("TEntry", fieldbackground=[("disabled", P["bg"]), ("readonly", P["bg"])],
+               bordercolor=[("focus", P["accent"])], lightcolor=[("focus", P["accent"])])
+        for c in ("TCombobox", "TSpinbox"):
+            st.configure(c, fieldbackground=P["field"], foreground=P["text"], background=P["panel"],
+                         arrowcolor=P["text"], insertcolor=P["text"])
+            st.map(c, fieldbackground=[("readonly", P["field"]), ("disabled", P["bg"])],
+                   foreground=[("disabled", P["disabled"])],
+                   selectbackground=[("readonly", P["field"])], selectforeground=[("readonly", P["text"])],
+                   background=[("active", P["hover"]), ("pressed", P["press"])],
+                   bordercolor=[("focus", P["accent"])], lightcolor=[("focus", P["accent"])])
+        st.configure("TCheckbutton", background=P["bg"], foreground=P["text"],
+                     indicatorbackground=P["field"], indicatorforeground=P["text"])
+        st.map("TCheckbutton", background=[("active", P["bg"])],
+               indicatorbackground=[("selected", P["accent"]), ("pressed", P["hover"])],
+               indicatorforeground=[("selected", "#ffffff")])
+        st.configure("TNotebook", background=P["bg"], bordercolor=P["border"])
+        st.configure("TNotebook.Tab", background=P["panel"], foreground=P["muted"], bordercolor=P["border"],
+                     lightcolor=P["panel"])
+        st.map("TNotebook.Tab", background=[("selected", P["bg"]), ("active", P["hover"])],
+               foreground=[("selected", P["text"]), ("active", P["text"])],
+               lightcolor=[("selected", P["accent"])])
+        st.configure("Treeview", background=P["field"], fieldbackground=P["field"], foreground=P["text"],
+                     bordercolor=P["border"])
+        st.map("Treeview", background=[("selected", P["sel"])], foreground=[("selected", P["sel_text"])])
+        st.configure("Treeview.Heading", background=P["panel"], foreground=P["text"], bordercolor=P["border"])
+        st.map("Treeview.Heading", background=[("active", P["hover"])])
+        st.configure("TScrollbar", background=P["panel"], troughcolor=P["bg"], bordercolor=P["bg"],
+                     arrowcolor=P["muted"], lightcolor=P["panel"], darkcolor=P["panel"])
+        st.map("TScrollbar", background=[("active", P["hover"])])
+        st.configure("TLabelframe", background=P["bg"], bordercolor=P["border"])
+        st.configure("TLabelframe.Label", background=P["bg"], foreground=P["text"])
+        st.configure("TSeparator", background=P["border"])
+
+    def _classic_colors(self):
+        P = PAL
+        if P["dark"]:
+            return {"bg": P["field"], "fg": P["text"], "sel": P["sel"], "sel_fg": P["sel_text"],
+                    "win": P["bg"], "border": P["border"]}
+        return {"bg": "SystemWindow", "fg": "SystemWindowText", "sel": "SystemHighlight",
+                "sel_fg": "SystemHighlightText", "win": "SystemButtonFace", "border": "SystemWindowFrame"}
+
+    def _theme_widgets(self, root):
+        """Recolors the classic (non-ttk) widgets: text boxes, lists, canvases and windows."""
+        c = self._classic_colors()
+        for k, v in (("Text.background", c["bg"]), ("Text.foreground", c["fg"]),
+                     ("Text.insertBackground", c["fg"]), ("Text.selectBackground", c["sel"]),
+                     ("Text.selectForeground", c["sel_fg"]),
+                     ("Listbox.background", c["bg"]), ("Listbox.foreground", c["fg"]),
+                     ("Listbox.selectBackground", c["sel"]), ("Listbox.selectForeground", c["sel_fg"]),
+                     ("Toplevel.background", c["win"]), ("Canvas.background", c["win"])):
+            self.option_add("*" + k, v)
+        frame_bg = ttk.Style(self).lookup("TFrame", "background") or c["win"]
+        stack = [root]
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            try:
+                if isinstance(w, (tk.Text, tk.Listbox)):
+                    w.configure(background=c["bg"], foreground=c["fg"], selectbackground=c["sel"],
+                                selectforeground=c["sel_fg"], highlightbackground=c["border"],
+                                highlightcolor=c["border"])
+                    if isinstance(w, tk.Text):
+                        w.configure(insertbackground=c["fg"])
+                elif isinstance(w, tk.Canvas):
+                    if str(w.cget("background")).lower() not in ("#000", "#000000", "black"):
+                        w.configure(background=frame_bg)
+                elif isinstance(w, (tk.Toplevel, tk.Tk)):
+                    w.configure(background=frame_bg)
+                elif isinstance(w, ttk.Treeview):
+                    w.tag_configure("group", foreground=PAL["group_fg"], background=PAL["group_bg"])
+                    w.tag_configure("todo", foreground=PAL["todo"])
+                elif isinstance(w, ttk.Combobox):
+                    pop = w.tk.call("ttk::combobox::PopdownWindow", str(w))
+                    w.tk.call(f"{pop}.f.l", "configure", "-background", c["bg"], "-foreground", c["fg"],
+                              "-selectbackground", c["sel"], "-selectforeground", c["sel_fg"])
+            except tk.TclError:
+                pass
+        if hasattr(self, "odetail"):
+            self.odetail.tag_configure("warn", foreground=PAL["warn"])
+            self.odetail.tag_configure("muted", foreground=PAL["muted"])
+
+    def _theme_new_window(self, e):
+        w = e.widget
+        if not isinstance(w, tk.Toplevel) or getattr(w, "_themed", None) == self.theme_dark:
+            return
+        w._themed = self.theme_dark
+        self._theme_widgets(w)
+        dark_title_bar(w, self.theme_dark)
+
+
+class StoreEditor(ThemeMixin, FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, TimelapseMixin, tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Store Editor")
@@ -3314,6 +3520,7 @@ class StoreEditor(FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, Time
 
         self._style()
         self._build()
+        self.apply_theme()
         self.refresh_list()
         if self.data["products"]:
             self.select(0)
@@ -3327,16 +3534,8 @@ class StoreEditor(FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, Time
 
     # ---------- look ----------
     def _style(self):
-        st = ttk.Style(self)
-        if "vista" in st.theme_names():
-            st.theme_use("vista")
-        elif "clam" in st.theme_names():
-            st.theme_use("clam")
-        self.option_add("*Font", ("Segoe UI", 10))
-        st.configure("Title.TLabel", font=("Segoe UI", 15, "bold"))
-        st.configure("Muted.TLabel", foreground="#6b665f")
-        st.configure("Big.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 6))
-        st.configure("Treeview", rowheight=28)
+        self.theme_init()
+        self.apply_theme()
 
     # ---------- layout ----------
     def _build(self):
@@ -3346,8 +3545,10 @@ class StoreEditor(FacebookMixin, ChangesMixin, OrdersMixin, DownloadsMixin, Time
         ttk.Button(bar, text="💾  Save", style="Big.TButton", command=self.save).pack(side="left")
         ttk.Button(bar, text="👀  Preview in browser", style="Big.TButton", command=self.preview).pack(side="left", padx=8)
         ttk.Button(bar, text="🚀  Publish to website", style="Big.TButton", command=self.publish).pack(side="left")
+        self.theme_btn = ttk.Button(bar, text=self.theme_button_text(), command=self.toggle_theme)
+        self.theme_btn.pack(side="right")
         self.status = ttk.Label(bar, text="", style="Muted.TLabel")
-        self.status.pack(side="right")
+        self.status.pack(side="right", padx=(0, 10))
 
         ttk.Separator(self).pack(side="bottom", fill="x")
 
