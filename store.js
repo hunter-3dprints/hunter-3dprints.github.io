@@ -72,6 +72,16 @@
     return "🌍 <b>Community model</b>" + who + " — free design, printed by me" + link;
   }
 
+  // Commercial license link (Store settings). Only for your own designs: community models aren't yours to license.
+  function licenseName() {
+    return /^https?:\/\/([\w-]+\.)*patreon\.com(\/|$)/i.test(safeUrl(store.license_url)) ? " on Patreon" : "";
+  }
+  function licenseHtml(p) {
+    const url = safeUrl(store.license_url);
+    if (!url || p.model_source !== "original") return "";
+    return `💼 Want to sell prints of this design? <a href="${esc(url)}" target="_blank" rel="noopener">Get a commercial license${licenseName()} ↗</a>`;
+  }
+
   function firstImage(p) {
     return (p.images && p.images[0]) || placeholder();
   }
@@ -105,6 +115,8 @@
     }
 
     const links = (store.links || []).filter((l) => l && l.url);
+    const license = safeUrl(store.license_url);
+    if (license) links.push({ label: "💼 Commercial license" + licenseName(), url: license });
     $("links").innerHTML = links
       .map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)}</a>`)
       .join("");
@@ -314,6 +326,9 @@
     const credit = creditHtml(p);
     $("m-credit").innerHTML = credit;
     $("m-credit").hidden = !credit;
+    const license = licenseHtml(p);
+    $("m-license").innerHTML = license;
+    $("m-license").hidden = !license;
     $("m-desc").innerHTML = paragraphs(p.description);
 
     const opts = (p.options || []).filter(Boolean);

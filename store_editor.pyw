@@ -2324,6 +2324,7 @@ STORE_FIELDS = {
     "links": "links", "accounts_enabled": "online orders", "firebase": "Firebase setup",
     "logo": "logo", "icon": "small logo", "catalog_mode": "catalog only", "catalog_show_prices": "show prices",
     "chat_enabled": "chat button", "chat_email_alerts": "chat emails", "new_days": "\"New\" badge days",
+    "license_url": "commercial license link",
 }
 
 
@@ -3839,6 +3840,10 @@ class StoreEditor(ThemeMixin, FacebookMixin, ChangesMixin, OrdersMixin, Download
             for v in (lv, uv):
                 v.trace_add("write", lambda *a: self.store_changed())
             self.link_vars.append((lv, uv))
+        row(14, "license_url", "Commercial license")
+        ttk.Label(f, text="Your Patreon (or other) page where people buy a commercial license. Shown in the Contact section "
+                          "and on items marked \"I designed it\", never on community models. Leave empty to hide it.",
+                  style="Muted.TLabel", wraplength=560, justify="left").grid(row=15, column=1, sticky="w")
 
         lg = ttk.Frame(f)
         lg.grid(row=8, column=2, rowspan=6, sticky="nw", padx=(16, 0), pady=(12, 0))
