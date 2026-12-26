@@ -28,7 +28,8 @@
     },
     "chat_enabled": true,
     "chat_email_alerts": true,
-    "new_days": 3
+    "new_days": 3,
+    "license_url": "https://www.patreon.com/17390774/join"
   },
   "products": [
     {
