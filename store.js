@@ -645,6 +645,12 @@
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((data) => {
       store = data.store || {};
+      // Patreon tab: shows when the Commercial license link (Store settings) goes to Patreon
+      const patreon = String(store.license_url || "").trim().replace(/^(?!https?:)/i, "https://");
+      if (/^https?:\/\/([\w-]+\.)*patreon\.com(\/|$)/i.test(patreon)) {
+        $("nav-patreon").href = patreon;
+        $("nav-patreon").hidden = false;
+      }
       products = (data.products || []).filter((p) => !p.hidden);
       timelapses = (data.timelapses || []).filter((t) => !t.hidden && (t.video || t.youtube));
       $("nav-downloads").hidden = !(data.downloads || []).some((d) => !d.hidden && (d.file || d.url));

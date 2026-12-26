@@ -370,6 +370,12 @@
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((data) => {
       store = data.store || {};
+      // Patreon tab: shows when the Commercial license link (Store settings) goes to Patreon
+      const patreon = String(store.license_url || "").trim().replace(/^(?!https?:)/i, "https://");
+      if (/^https?:\/\/([\w-]+\.)*patreon\.com(\/|$)/i.test(patreon)) {
+        $("nav-patreon").href = patreon;
+        $("nav-patreon").hidden = false;
+      }
       downloads = (data.downloads || []).filter((d) => !d.hidden && (d.file || safeUrl(d.url)));
       const name = store.name || "3D Print Shop";
       document.title = "Downloads · " + name;

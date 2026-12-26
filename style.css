@@ -326,8 +326,8 @@ a { color: inherit; }
 .pill.declined, .pill.cancelled { background: #f2f4f7; color: #475467; }
 .seller-msg { background: var(--bg); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 6px; margin: 10px 0; white-space: pre-wrap; }
 
-@media (max-width: 720px) {
-  .modal-body { grid-template-columns: 1fr; padding: 18px; }
+/* Phones, tablets and narrow windows: the whole menu doesn't fit next to the name */
+@media (max-width: 1080px) {
   /* Header: logo + name on one row, menu on a second row that scrolls sideways if needed */
   .header-inner { flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 6px; row-gap: 6px; }
   .brand { font-size: 1.05rem; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -346,6 +346,10 @@ a { color: inherit; }
   .header-inner:has(.theme-toggle) .brand { max-width: calc(100% - 44px); }
   .header-inner:has(.theme-toggle) .nav .cart-btn { right: 62px; }
   .header-inner:has(.theme-toggle):has(.cart-btn:not([hidden])) .brand { max-width: calc(100% - 140px); }
+}
+
+@media (max-width: 720px) {
+  .modal-body { grid-template-columns: 1fr; padding: 18px; }
   #search, #tl-search, #dl-search { min-width: 0; width: 100%; }
   .hero { padding: 48px 0 32px; }
 }

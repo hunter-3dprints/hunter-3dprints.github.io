@@ -3842,7 +3842,7 @@ class StoreEditor(ThemeMixin, FacebookMixin, ChangesMixin, OrdersMixin, Download
             self.link_vars.append((lv, uv))
         row(14, "license_url", "Commercial license")
         ttk.Label(f, text="Your Patreon (or other) page where people buy a commercial license. Shown in the Contact section "
-                          "and on items marked \"I designed it\", never on community models. Leave empty to hide it.",
+                          "and on items marked \"I designed it\", never on community models. A Patreon link also adds a Patreon tab to the website's menu. Leave empty to hide it.",
                   style="Muted.TLabel", wraplength=560, justify="left").grid(row=15, column=1, sticky="w")
 
         lg = ttk.Frame(f)
